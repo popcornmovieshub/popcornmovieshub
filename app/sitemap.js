@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { SITE_URL } from '../lib/seo';
 
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic';
 
 export default async function sitemap() {
   const { data: items } = await supabase

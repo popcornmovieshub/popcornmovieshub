@@ -92,7 +92,7 @@ async function fetchTmdbJson(endpoint) {
   return res.json();
 }
 
-async function processSingleTitle(tmdbId, mediaType, flags) {
+async function processSingleTitle(tmdbId, mediaType, flags, existingItem) {
   try {
     const detail = await fetchTmdbJson(
       `/${mediaType}/${tmdbId}?append_to_response=credits,videos,watch/providers,external_ids`
@@ -132,7 +132,18 @@ async function processSingleTitle(tmdbId, mediaType, flags) {
     const trailer = await resolveBestTrailer(detail.videos?.results || []);
 
     const imdbId = detail.external_ids?.imdb_id || detail.imdb_id || null;
-    const omdbData = await fetchOmdbRatings(imdbId);
+
+    // Save OMDb daily quota: reuse existing IMDb rating if already synced earlier
+    let omdbData = {};
+    if (existingItem && existingItem.imdb_rating) {
+      omdbData = {
+        imdb_rating: existingItem.imdb_rating,
+        imdb_votes: existingItem.imdb_votes,
+        rotten_tomatoes: existingItem.rotten_tomatoes,
+      };
+    } else {
+      omdbData = await fetchOmdbRatings(imdbId);
+    }
 
     const record = {
       tmdb_id: tmdbId,
@@ -177,7 +188,8 @@ async function processSingleTitle(tmdbId, mediaType, flags) {
     if (error) {
       console.error(`DB Upsert error for ${title}:`, error.message);
     } else {
-      console.log(`Synced: ${title} (${releaseYear || 'TBA'}) | Embeddable Trailer: ${trailer.isEmbeddable}`);
+      const tag = existingItem ? 'Updated' : 'NEW';
+      console.log(`[${tag}] ${title} (${releaseYear || 'TBA'}) | Trailer: ${trailer.isEmbeddable}`);
     }
   } catch (err) {
     console.error(`Skipped ${mediaType}/${tmdbId}:`, err.message);
@@ -185,13 +197,33 @@ async function processSingleTitle(tmdbId, mediaType, flags) {
 }
 
 async function runAutoSync() {
-  console.log('Starting 24/7 Automated TMDB + OMDb Sync...');
+  console.log('Starting 24/7 Automated TMDB + OMDb Sync (Daily Rotation Mode)...');
+
+  // Load existing items to prioritize brand-new titles and save OMDb API quota
+  const { data: existingRows } = await supabase
+    .from('media_items')
+    .select('tmdb_id, media_type, imdb_rating, imdb_votes, rotten_tomatoes');
+
+  const existingMap = new Map();
+  for (const row of existingRows || []) {
+    existingMap.set(`${row.media_type}:${row.tmdb_id}`, row);
+  }
+  console.log(`Existing catalog size in DB: ${existingMap.size} titles`);
 
   await supabase.from('media_items').update({
     is_trending: false,
     is_in_theatres: false,
     is_upcoming: false,
   }).neq('id', 0);
+
+  // Rotate pages automatically every 6-hour window so every run discovers fresh pages
+  const slot = Math.floor(Date.now() / (6 * 3600 * 1000));
+  const pageMain = (slot % 50) + 1;
+  const pageSecondary = ((slot + 15) % 50) + 1;
+  const pageIndia = (slot % 35) + 1;
+  const pageTv = (slot % 30) + 1;
+
+  console.log(`Rotation pages for this run -> Main:${pageMain}, Secondary:${pageSecondary}, India:${pageIndia}, TV:${pageTv}`);
 
   const queue = new Map();
   const addItems = (items, mediaType, flagKey) => {
@@ -207,31 +239,47 @@ async function runAutoSync() {
     }
   };
 
-  const [
-    trendingMovies,
-    trendingTv,
-    nowPlayingIn,
-    upcomingIn,
-    indianHits,
-  ] = await Promise.all([
-    fetchTmdbJson('/trending/movie/day?region=IN'),
-    fetchTmdbJson('/trending/tv/day?region=IN'),
-    fetchTmdbJson('/movie/now_playing?region=IN&page=1'),
-    fetchTmdbJson('/movie/upcoming?region=IN&page=1'),
-    fetchTmdbJson('/discover/movie?with_origin_country=IN&sort_by=popularity.desc&page=1'),
-  ]);
+  const endpoints = [
+    { url: '/trending/movie/day?region=IN', type: 'movie', flag: 'isTrending' },
+    { url: '/trending/tv/day?region=IN', type: 'tv', flag: 'isTrending' },
+    { url: '/movie/now_playing?region=IN&page=1', type: 'movie', flag: 'isInTheatres' },
+    { url: '/movie/upcoming?region=IN&page=1', type: 'movie', flag: 'isUpcoming' },
+    { url: `/discover/movie?with_origin_country=IN&sort_by=popularity.desc&page=${pageIndia}`, type: 'movie', flag: null },
+    { url: `/discover/movie?with_origin_country=IN&sort_by=primary_release_date.desc&vote_count.gte=5&page=${pageIndia}`, type: 'movie', flag: null },
+    { url: `/discover/tv?with_origin_country=IN&sort_by=popularity.desc&page=${pageTv}`, type: 'tv', flag: null },
+    { url: `/discover/movie?sort_by=popularity.desc&vote_count.gte=20&page=${pageMain}`, type: 'movie', flag: null },
+    { url: `/discover/movie?sort_by=popularity.desc&vote_count.gte=20&page=${pageSecondary}`, type: 'movie', flag: null },
+    { url: `/discover/tv?sort_by=popularity.desc&vote_count.gte=20&page=${pageTv}`, type: 'tv', flag: null },
+    { url: `/discover/movie?primary_release_year=2026&sort_by=popularity.desc&page=${(slot % 20) + 1}`, type: 'movie', flag: null },
+    { url: `/discover/movie?primary_release_year=2025&sort_by=popularity.desc&page=${(slot % 25) + 1}`, type: 'movie', flag: null },
+  ];
 
-  addItems(trendingMovies.results, 'movie', 'isTrending');
-  addItems(trendingTv.results, 'tv', 'isTrending');
-  addItems(nowPlayingIn.results, 'movie', 'isInTheatres');
-  addItems(upcomingIn.results, 'movie', 'isUpcoming');
-  addItems(indianHits.results, 'movie', null);
+  const results = await Promise.allSettled(
+    endpoints.map(async (ep) => {
+      const data = await fetchTmdbJson(ep.url);
+      return { results: data.results || [], type: ep.type, flag: ep.flag };
+    })
+  );
 
-  console.log(`Total unique titles queued for sync: ${queue.size}`);
+  for (const res of results) {
+    if (res.status === 'fulfilled') {
+      addItems(res.value.results, res.value.type, res.value.flag);
+    }
+  }
 
-  for (const entry of queue.values()) {
-    await processSingleTitle(entry.tmdbId, entry.mediaType, entry.flags);
-    await new Promise((r) => setTimeout(r, 250));
+  // Prioritize homepage flag titles + brand-new unseen titles (cap at 180 per run to stay fast & within free limits)
+  const allEntries = Array.from(queue.values());
+  const priorityEntries = allEntries.filter(
+    (e) => e.flags.isTrending || e.flags.isInTheatres || e.flags.isUpcoming || !existingMap.has(`${e.mediaType}:${e.tmdbId}`)
+  );
+
+  const batch = priorityEntries.slice(0, 180);
+  console.log(`Queued ${allEntries.length} candidates -> Syncing ${batch.length} priority/new titles...`);
+
+  for (const entry of batch) {
+    const existingItem = existingMap.get(`${entry.mediaType}:${entry.tmdbId}`) || null;
+    await processSingleTitle(entry.tmdbId, entry.mediaType, entry.flags, existingItem);
+    await new Promise((r) => setTimeout(r, 200));
   }
 
   if (REVALIDATE_URL && REVALIDATE_SECRET) {

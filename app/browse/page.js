@@ -4,11 +4,6 @@ import MediaCard from '../../components/MediaCard';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = {
-  title: 'Browse & Search Movies and Web Series',
-  description: 'Search and filter Bollywood, South Indian, and Hollywood movies & web series.',
-};
-
 function buildBrowseUrl({ q, type, lang, sort, page }) {
   const params = new URLSearchParams();
   if (q) params.set('q', q);
@@ -18,6 +13,54 @@ function buildBrowseUrl({ q, type, lang, sort, page }) {
   if (page && page > 1) params.set('page', String(page));
   const qs = params.toString();
   return qs ? `/browse?${qs}` : '/browse';
+}
+
+export async function generateMetadata({ searchParams }) {
+  const sp = await Promise.resolve(searchParams);
+  const q = (sp?.q || '').trim();
+  const type = sp?.type || '';
+  const lang = sp?.lang || '';
+  const page = Math.max(1, parseInt(sp?.page || '1', 10) || 1);
+
+  const baseUrl = 'https://popcornmovieshub.vercel.app';
+  const canonicalPath = buildBrowseUrl({
+    type: type === 'movie' || type === 'tv' ? type : '',
+    lang: lang === 'indian' ? 'indian' : '',
+    page: q ? 1 : page,
+  });
+
+  let pageTitle = 'Browse & Search Movies and Web Series';
+  if (q) {
+    pageTitle = `Search Results for "${q}"`;
+  } else if (lang === 'indian') {
+    pageTitle = 'Bollywood & South Indian Hits — Movies & Web Series';
+  } else if (type === 'tv') {
+    pageTitle = 'All Web Series — Ratings, Cast & Trailers';
+  } else if (type === 'movie') {
+    pageTitle = 'All Movies — Ratings, Cast & Trailers';
+  }
+
+  return {
+    title: pageTitle,
+    description:
+      'Search and filter Bollywood, South Indian, and Hollywood movies & web series with IMDb ratings, OTT platforms, and official trailers.',
+    alternates: {
+      canonical: `${baseUrl}${canonicalPath}`,
+    },
+    robots: q
+      ? { index: false, follow: true }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            'max-image-preview': 'large',
+            'max-snippet': -1,
+            'max-video-preview': -1,
+          },
+        },
+  };
 }
 
 export default async function BrowsePage({ searchParams }) {

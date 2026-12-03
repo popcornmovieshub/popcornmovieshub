@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getSupabaseServer } from '../lib/supabaseServer';
 import MediaCard from '../components/MediaCard';
+import HeroSlider from '../components/HeroSlider';
 
 export const metadata = {
   title: 'PopcornMoviesHub — IMDb Ratings, Official Trailers, Box Office & OTT Guide',
@@ -10,7 +11,7 @@ export const metadata = {
   robots: { index: true, follow: true },
 };
 
-function resolveImage(raw, size = 'w780') {
+function resolveImage(raw, size = 'w300') {
   if (!raw) return null;
   if (raw.startsWith('http')) return raw;
   return `https://image.tmdb.org/t/p/${size}${raw.startsWith('/') ? '' : '/'}${raw}`;
@@ -22,6 +23,16 @@ function toPersonSlug(name, id) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '');
   return `${clean}-${id}`;
+}
+
+function isRealityOrSoap(item) {
+  const g = String(item.genres || '').toLowerCase();
+  return (
+    g.includes('reality') ||
+    g.includes('talk') ||
+    g.includes('soap') ||
+    g.includes('news')
+  );
 }
 
 async function getSpotlightCelebs() {
@@ -44,118 +55,62 @@ export default async function HomePage() {
   const supabase = getSupabaseServer();
 
   const [
-    { data: popularData },
+    { data: latestPopular },
+    { data: allPopular },
     { data: indianData },
-    { data: seriesData },
+    { data: seriesRaw },
     { data: recentData },
     celebs,
   ] = await Promise.all([
     supabase
       .from('media_items')
       .select('*')
+      .gte('release_year', 2024)
       .order('popularity', { ascending: false, nullsFirst: false })
-      .limit(10),
+      .limit(20),
+    supabase
+      .from('media_items')
+      .select('*')
+      .order('popularity', { ascending: false, nullsFirst: false })
+      .limit(20),
     supabase
       .from('media_items')
       .select('*')
       .in('original_language', ['hi', 'te', 'ta', 'ml', 'kn'])
+      .order('release_year', { ascending: false, nullsFirst: false })
       .order('popularity', { ascending: false, nullsFirst: false })
       .limit(10),
     supabase
       .from('media_items')
       .select('*')
       .eq('media_type', 'tv')
+      .order('release_year', { ascending: false, nullsFirst: false })
       .order('popularity', { ascending: false, nullsFirst: false })
-      .limit(10),
+      .limit(25),
     supabase
       .from('media_items')
       .select('*')
+      .order('release_year', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
       .limit(10),
     getSpotlightCelebs(),
   ]);
 
-  const top10 = popularData || [];
-  const featured = top10[0] || recentData?.[0] || null;
-  const upNext = top10.slice(1, 4);
+  const cleanLatest = (latestPopular || []).filter((item) => !isRealityOrSoap(item));
+  const cleanFallback = (allPopular || []).filter((item) => !isRealityOrSoap(item));
+  const top10 = (cleanLatest.length >= 6 ? cleanLatest : cleanFallback).slice(0, 10);
 
-  const featuredBackdrop = featured
-    ? resolveImage(
-        featured.backdrop_url || featured.backdrop_path || featured.poster_url || featured.poster_path,
-        'w1280'
-      )
-    : null;
-  const featuredPoster = featured
-    ? resolveImage(featured.poster_url || featured.poster_path, 'w500')
-    : null;
+  const heroSlides = top10.slice(0, 6);
+  const upNext = top10.slice(1, 4);
+  const webSeriesOnly = (seriesRaw || []).filter((item) => !isRealityOrSoap(item)).slice(0, 10);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8 space-y-12">
-      {/* IMDb-Style Hero Spotlight + Up Next */}
-      {featured && (
+      {/* Interactive Hero Slider + Up Next Sidebar */}
+      {heroSlides.length > 0 && (
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="relative lg:col-span-2 overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 min-h-[340px] sm:min-h-[420px] flex items-end">
-            {featuredBackdrop && (
-              <img
-                src={featuredBackdrop}
-                alt={featured.title}
-                className="absolute inset-0 h-full w-full object-cover opacity-55"
-              />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/65 to-transparent" />
+          <HeroSlider slides={heroSlides} />
 
-            <div className="relative z-10 flex items-end gap-4 sm:gap-6 p-6 sm:p-8 w-full">
-              {featuredPoster && (
-                <img
-                  src={featuredPoster}
-                  alt={featured.title}
-                  className="hidden sm:block w-32 md:w-36 rounded-2xl border border-zinc-700 shadow-2xl"
-                />
-              )}
-              <div className="space-y-3 max-w-xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-amber-400 px-2.5 py-0.5 text-xs font-black text-black">
-                    #1 TRENDING
-                  </span>
-                  <span className="rounded-lg bg-black/75 px-2.5 py-0.5 text-xs font-bold text-amber-400">
-                    ★ {featured.imdb_rating || featured.tmdb_rating || 'NR'}
-                  </span>
-                  {featured.release_year && (
-                    <span className="text-xs font-semibold text-zinc-300">
-                      {featured.release_year}
-                    </span>
-                  )}
-                </div>
-
-                <h1 className="text-2xl sm:text-4xl font-black text-white leading-tight">
-                  {featured.title}
-                </h1>
-
-                {featured.overview && (
-                  <p className="text-xs sm:text-sm text-zinc-300 line-clamp-2">
-                    {featured.overview}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <Link
-                    href={`/title/${featured.slug}`}
-                    className="rounded-xl bg-amber-400 px-5 py-2.5 text-xs sm:text-sm font-extrabold text-black hover:bg-amber-300 transition-colors"
-                  >
-                    ▶ Watch Trailer &amp; Details
-                  </Link>
-                  <Link
-                    href="/watchlist"
-                    className="rounded-xl border border-zinc-700 bg-zinc-900/90 px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:border-amber-400"
-                  >
-                    + Watchlist
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Up Next Sidebar */}
           <div className="rounded-3xl border border-zinc-800 bg-zinc-900/70 p-5 flex flex-col justify-between space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold text-amber-400">Up Next</h2>
@@ -246,7 +201,7 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Popular Celebs (Circular Section) */}
+      {/* Popular Celebs */}
       {celebs.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -287,8 +242,8 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Popular Web Series */}
-      {seriesData && seriesData.length > 0 && (
+      {/* Binge-Worthy Web Series */}
+      {webSeriesOnly.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl sm:text-2xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
@@ -299,19 +254,19 @@ export default async function HomePage() {
             </Link>
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
-            {seriesData.slice(0, 10).map((item) => (
+            {webSeriesOnly.map((item) => (
               <MediaCard key={item.id} item={item} />
             ))}
           </div>
         </section>
       )}
 
-      {/* Recently Added */}
+      {/* Latest Releases */}
       {recentData && recentData.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl sm:text-2xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
-              Recently Added
+              Latest Releases
             </h2>
             <Link href="/browse" className="text-xs font-bold text-amber-400 hover:underline">
               View All →

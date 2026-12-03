@@ -116,7 +116,6 @@ export default function Navbar() {
     <>
       <header className="sticky top-0 z-40 border-b border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
-          {/* Custom Logo */}
           <Link
             href="/"
             className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-400 px-2.5 py-1 text-black font-black tracking-tight text-sm sm:text-base hover:bg-amber-300 transition-colors"
@@ -124,7 +123,6 @@ export default function Navbar() {
             <span>PopcornMoviesHub</span>
           </Link>
 
-          {/* IMDb-style 3-Line Menu Button */}
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -137,7 +135,6 @@ export default function Navbar() {
             <span>Menu</span>
           </button>
 
-          {/* Quick Nav Links (Desktop) */}
           <nav className="hidden lg:flex items-center gap-4 text-xs font-semibold text-zinc-300">
             <Link href="/movies" className="hover:text-amber-400 transition-colors">
               Movies
@@ -156,7 +153,6 @@ export default function Navbar() {
             </Link>
           </nav>
 
-          {/* Search Bar */}
           <form onSubmit={handleSearch} className="relative flex-1 max-w-xl mx-auto">
             <input
               ref={searchInputRef}
@@ -178,7 +174,6 @@ export default function Navbar() {
             </button>
           </form>
 
-          {/* Watchlist & Sign In */}
           <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/watchlist"
@@ -207,7 +202,6 @@ export default function Navbar() {
         </div>
       </header>
 
-      {/* IMDb-Style Full-Screen Overlay Menu */}
       {menuOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-zinc-950/98 backdrop-blur-lg">
           <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">

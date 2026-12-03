@@ -37,7 +37,6 @@ export default function Footer() {
   return (
     <footer className="mt-16 border-t border-zinc-800 bg-zinc-950 text-zinc-300">
       <div className="mx-auto max-w-7xl px-4 py-12 space-y-12">
-        {/* Newsletter Box */}
         <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-zinc-900 via-zinc-900 to-amber-950/20 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-xl">
             <h2 className="text-xl sm:text-2xl font-extrabold text-white">
@@ -70,7 +69,6 @@ export default function Footer() {
           </form>
         </div>
 
-        {/* Brand & 5 SEO Columns */}
         <div className="space-y-8">
           <div>
             <Link
@@ -85,7 +83,6 @@ export default function Footer() {
           </div>
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5 text-xs sm:text-sm">
-            {/* Column 1: Explore */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 Explore
@@ -101,7 +98,6 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Column 2: By Genre */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 By Genre
@@ -117,7 +113,6 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Column 3: By Industry */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 By Industry
@@ -132,7 +127,6 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Column 4: By Year */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 By Year
@@ -146,7 +140,6 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Column 5: Legal & Company */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
                 Legal &amp; Info
@@ -162,7 +155,6 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Copyright & TMDB Attribution Bar */}
         <div className="border-t border-zinc-800/80 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
           <p>© {new Date().getFullYear()} PopcornMoviesHub. All rights reserved.</p>
           <p className="text-center sm:text-right">

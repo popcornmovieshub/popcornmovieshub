@@ -23,27 +23,49 @@ export default async function MoviesPage({ searchParams }) {
   const filter = params.filter || 'all';
   const supabase = getSupabaseServer();
 
-  let query = supabase
-    .from('media_items')
-    .select('*')
-    .eq('media_type', 'movie')
-    .limit(40);
+  let list = [];
 
-  if (filter === 'top-rated') {
-    query = query.order('imdb_rating', { ascending: false, nullsFirst: false });
-  } else if (filter === 'box-office') {
-    query = query.gt('revenue', 0).order('revenue', { ascending: false });
-  } else if (filter === 'upcoming') {
-    const today = new Date().toISOString().slice(0, 10);
-    query = query.gte('release_date', today).order('release_date', { ascending: true });
-  } else if (filter === 'popular') {
-    query = query.order('popularity', { ascending: false, nullsFirst: false });
+  if (filter === 'box-office') {
+    const { data: revMovies } = await supabase
+      .from('media_items')
+      .select('*')
+      .eq('media_type', 'movie')
+      .gt('revenue', 0)
+      .order('revenue', { ascending: false })
+      .limit(40);
+
+    if (revMovies && revMovies.length > 0) {
+      list = revMovies;
+    } else {
+      const { data: fallbackMovies } = await supabase
+        .from('media_items')
+        .select('*')
+        .eq('media_type', 'movie')
+        .order('popularity', { ascending: false, nullsFirst: false })
+        .limit(40);
+      list = fallbackMovies || [];
+    }
   } else {
-    query = query.order('created_at', { ascending: false });
-  }
+    let query = supabase
+      .from('media_items')
+      .select('*')
+      .eq('media_type', 'movie')
+      .limit(40);
 
-  const { data: movies } = await query;
-  const list = movies || [];
+    if (filter === 'top-rated') {
+      query = query.order('imdb_rating', { ascending: false, nullsFirst: false });
+    } else if (filter === 'upcoming') {
+      const today = new Date().toISOString().slice(0, 10);
+      query = query.gte('release_date', today).order('release_date', { ascending: true });
+    } else if (filter === 'popular') {
+      query = query.order('popularity', { ascending: false, nullsFirst: false });
+    } else {
+      query = query.order('created_at', { ascending: false });
+    }
+
+    const { data: movies } = await query;
+    list = movies || [];
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 space-y-6">

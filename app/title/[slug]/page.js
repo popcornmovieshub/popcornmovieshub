@@ -37,6 +37,21 @@ function parseGenres(raw) {
   return [];
 }
 
+function getOttWatchUrl(providerName, title, fallbackLink) {
+  const p = String(providerName || '').toLowerCase();
+  const q = encodeURIComponent(title || '');
+  if (p.includes('netflix')) return `https://www.netflix.com/search?q=${q}`;
+  if (p.includes('amazon') || p.includes('prime')) {
+    return `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}`;
+  }
+  if (p.includes('hotstar')) return `https://www.hotstar.com/in/explore?search_query=${q}`;
+  if (p.includes('sony')) return `https://www.sonyliv.com/search/${q}`;
+  if (p.includes('zee')) return `https://www.zee5.com/search?q=${q}`;
+  if (p.includes('apple')) return `https://tv.apple.com/in/search?term=${q}`;
+  if (fallbackLink) return fallbackLink;
+  return `https://www.google.com/search?q=${encodeURIComponent(`${title} watch online ${providerName}`)}`;
+}
+
 async function fetchLiveTmdbEnrichment(item) {
   const apiKey = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
   if (!apiKey || !item?.tmdb_id) return null;
@@ -44,11 +59,27 @@ async function fetchLiveTmdbEnrichment(item) {
   const type = item.media_type === 'tv' ? 'tv' : 'movie';
   try {
     const res = await fetch(
-      `https://api.themoviedb.org/3/${type}/${item.tmdb_id}?api_key=${apiKey}&append_to_response=credits,videos,images,watch/providers`,
+      `https://api.themoviedb.org/3/${type}/${item.tmdb_id}?api_key=${apiKey}&append_to_response=credits,videos,images,watch/providers&include_image_language=en,hi,ta,te,null`,
       { next: { revalidate: 86400 } }
     );
     if (!res.ok) return null;
-    return await res.json();
+    const details = await res.json();
+
+    let season1Episodes = [];
+    if (type === 'tv') {
+      const validSeasons = (details.seasons || []).filter((s) => s.season_number > 0);
+      const targetSeason = validSeasons[0]?.season_number || 1;
+      const epRes = await fetch(
+        `https://api.themoviedb.org/3/tv/${item.tmdb_id}/season/${targetSeason}?api_key=${apiKey}`,
+        { next: { revalidate: 86400 } }
+      );
+      if (epRes.ok) {
+        const epJson = await epRes.json();
+        season1Episodes = epJson.episodes || [];
+      }
+    }
+
+    return { ...details, _episodes: season1Episodes };
   } catch {
     return null;
   }
@@ -104,9 +135,7 @@ export default async function TitleDetailPage({ params }) {
     notFound();
   }
 
-  const needsLiveEnrichment =
-    (!Array.isArray(item.cast_data) || item.cast_data.length === 0) && Boolean(item.tmdb_id);
-  const liveTmdb = needsLiveEnrichment ? await fetchLiveTmdbEnrichment(item) : null;
+  const liveTmdb = item.tmdb_id ? await fetchLiveTmdbEnrichment(item) : null;
 
   const genres = parseGenres(item.genres);
   const rating = item.imdb_rating || item.tmdb_rating;
@@ -161,28 +190,46 @@ export default async function TitleDetailPage({ params }) {
   const photosList =
     Array.isArray(item.images_data) && item.images_data.length > 0
       ? item.images_data
-      : (liveTmdb?.images?.backdrops || []).slice(0, 8).map((img) => img.file_path);
+      : [
+          ...(liveTmdb?.images?.backdrops || []).slice(0, 8).map((img) => img.file_path),
+          ...(liveTmdb?.images?.posters || []).slice(0, 4).map((img) => img.file_path),
+        ].slice(0, 8);
 
-  const ottList =
+  const tmdbWatchLink = liveTmdb?.['watch/providers']?.results?.IN?.link || null;
+  const rawOtt =
     Array.isArray(item.ott_providers) && item.ott_providers.length > 0
       ? item.ott_providers
       : [
           ...(liveTmdb?.['watch/providers']?.results?.IN?.flatrate || []),
           ...(liveTmdb?.['watch/providers']?.results?.IN?.rent || []),
-        ]
-          .slice(0, 6)
-          .map((p) => ({
-            name: p.provider_name,
-            logo: p.logo_path,
-          }));
+        ].map((p) => ({
+          name: p.provider_name,
+          logo: p.logo_path,
+        }));
+
+  const seenProviders = new Set();
+  const ottList = [];
+  for (const p of rawOtt) {
+    if (!p?.name || seenProviders.has(p.name)) continue;
+    seenProviders.add(p.name);
+    ottList.push({
+      name: p.name,
+      logo: p.logo,
+      url: getOttWatchUrl(p.name, item.title, tmdbWatchLink),
+    });
+  }
 
   const seasonsList =
     Array.isArray(item.seasons_data) && item.seasons_data.length > 0
       ? item.seasons_data
       : (liveTmdb?.seasons || []).filter((s) => s.season_number > 0);
 
+  const episodesList = liveTmdb?._episodes || [];
   const seasonsCount = item.seasons_count || liveTmdb?.number_of_seasons || seasonsList.length || 0;
-  const episodesCount = item.episodes_count || liveTmdb?.number_of_episodes || 0;
+  const episodesCount =
+    item.episodes_count ||
+    liveTmdb?.number_of_episodes ||
+    seasonsList.reduce((acc, s) => acc + Number(s.episode_count || 0), 0);
 
   const budgetUsd = formatUsd(item.budget || liveTmdb?.budget);
   const revenueUsd = formatUsd(item.revenue || liveTmdb?.revenue);
@@ -219,13 +266,13 @@ export default async function TitleDetailPage({ params }) {
     {
       q: `Where can I watch ${item.title} online on OTT in India?`,
       a: ottNames
-        ? `${item.title} is available to stream or rent in India on ${ottNames}.`
+        ? `${item.title} is available to stream or rent in India on ${ottNames}. Direct streaming links are provided in the Where to Watch section above.`
         : `Digital OTT streaming rights for ${item.title} are updated as soon as Netflix, Prime Video, JioHotstar, or other platforms announce streaming dates.`,
     },
     {
       q: `Who are the lead actors in ${item.title}?`,
       a: leadNames
-        ? `The main cast of ${item.title} features ${leadNames}. You can click any actor on this page to view their full biography and filmography.`
+        ? `The main cast of ${item.title} features ${leadNames}. Click any actor on this page to view their full biography and filmography.`
         : `Full cast credits for ${item.title} are listed in the Cast & Crew section above.`,
     },
     {
@@ -243,7 +290,7 @@ export default async function TitleDetailPage({ params }) {
         ? `Is ${item.title} a movie or a web series?`
         : `What was the worldwide box office collection of ${item.title}?`,
       a: isSeries
-        ? `${item.title} is a web series / television show${genres.length ? ` spanning ${genres.join(', ')}` : ''}.`
+        ? `${item.title} is a series / television show${genres.length ? ` spanning ${genres.join(', ')}` : ''}.`
         : revenueUsd
         ? `${item.title} grossed ${revenueUsd} USD worldwide at the box office${budgetUsd ? ` against a production budget of ${budgetUsd} USD` : ''}.`
         : `Official worldwide box office figures for ${item.title} are updated once studio theatrical reports are published.`,
@@ -320,6 +367,12 @@ export default async function TitleDetailPage({ params }) {
                 {isSeries ? 'Web Series / TV' : 'Feature Film'}
               </span>
               {item.release_year && <span>• {item.release_year}</span>}
+              {isSeries && seasonsCount > 0 && (
+                <span>
+                  • {seasonsCount} Season{seasonsCount === 1 ? '' : 's'}
+                  {episodesCount > 0 ? ` (${episodesCount} Episodes)` : ''}
+                </span>
+              )}
               {item.runtime > 0 && <span>• {item.runtime} min</span>}
               {item.original_language && (
                 <span>• {item.original_language.toUpperCase()}</span>
@@ -435,7 +488,7 @@ export default async function TitleDetailPage({ params }) {
         </section>
       )}
 
-      {/* Box Office (USD) + Where to Watch (OTT) */}
+      {/* Box Office (USD) + Clickable OTT Watch Links (Netflix, Prime, JioHotstar) */}
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {(budgetUsd || revenueUsd) && (
           <div className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-4">
@@ -465,47 +518,54 @@ export default async function TitleDetailPage({ params }) {
           }`}
         >
           <h2 className="text-lg font-extrabold text-white border-l-4 border-amber-400 pl-3">
-            Where to Watch &amp; Streaming Availability
+            Where to Watch Online (OTT Links)
           </h2>
           {ottList.length > 0 ? (
             <div className="flex flex-wrap gap-3">
               {ottList.map((provider, i) => (
-                <div
+                <a
                   key={`${provider.name}-${i}`}
-                  className="flex items-center gap-2.5 rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-2.5"
+                  href={provider.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="group flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 hover:border-amber-400 transition-colors"
                 >
                   {provider.logo && (
                     <img
                       src={`https://image.tmdb.org/t/p/w92${provider.logo}`}
                       alt={provider.name}
-                      className="h-7 w-7 rounded-lg"
+                      className="h-8 w-8 rounded-lg"
                     />
                   )}
                   <div>
-                    <p className="text-xs sm:text-sm font-bold text-white">{provider.name}</p>
-                    <p className="text-[10px] text-emerald-400 font-semibold">Available in India</p>
+                    <p className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400">
+                      {provider.name} ↗
+                    </p>
+                    <p className="text-[11px] text-emerald-400 font-semibold">
+                      Watch Now in India
+                    </p>
                   </div>
-                </div>
+                </a>
               ))}
             </div>
           ) : (
             <p className="text-xs sm:text-sm text-zinc-400">
               {item.status === 'Released'
                 ? 'Currently screening in theatres or awaiting digital OTT premiere announcement.'
-                : 'Theatrical & OTT streaming partners will be updated upon official studio release.'}
+                : 'Theatrical & OTT streaming links will appear here upon official release.'}
             </p>
           )}
         </div>
       </section>
 
-      {/* Web Series Seasons & Episodes */}
-      {isSeries && (seasonsList.length > 0 || seasonsCount > 0) && (
-        <section className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 sm:p-8 space-y-5">
+      {/* Web Series Seasons & Episode Names List */}
+      {isSeries && (seasonsList.length > 0 || seasonsCount > 0 || episodesList.length > 0) && (
+        <section className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
-              Seasons &amp; Episodes Guide
+              Seasons &amp; Episodes List
             </h2>
-            <span className="rounded-xl bg-zinc-800 px-3 py-1 text-xs font-bold text-amber-400">
+            <span className="rounded-xl bg-amber-400/15 border border-amber-400/30 px-3.5 py-1 text-xs font-extrabold text-amber-400">
               {seasonsCount} Season{seasonsCount === 1 ? '' : 's'}
               {episodesCount ? ` • ${episodesCount} Total Episodes` : ''}
             </span>
@@ -545,6 +605,48 @@ export default async function TitleDetailPage({ params }) {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Individual Episode Names & Details */}
+          {episodesList.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-zinc-300">
+                Season 1 Episode Guide ({episodesList.length} Episodes)
+              </h3>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {episodesList.map((ep) => (
+                  <div
+                    key={ep.id || ep.episode_number}
+                    className="flex gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-950/75 p-3"
+                  >
+                    {ep.still_path && (
+                      <img
+                        src={`https://image.tmdb.org/t/p/w300${ep.still_path}`}
+                        alt={ep.name}
+                        loading="lazy"
+                        className="h-20 w-32 shrink-0 rounded-xl object-cover bg-zinc-800"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-amber-400">
+                          EP {ep.episode_number}
+                        </span>
+                        {ep.runtime && (
+                          <span className="text-[10px] text-zinc-500">{ep.runtime}m</span>
+                        )}
+                      </div>
+                      <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-1">
+                        {ep.name || `Episode ${ep.episode_number}`}
+                      </h4>
+                      {ep.overview && (
+                        <p className="text-[11px] text-zinc-400 line-clamp-2">{ep.overview}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </section>
@@ -639,11 +741,11 @@ export default async function TitleDetailPage({ params }) {
         </section>
       )}
 
-      {/* Official Photo Gallery */}
+      {/* Official Movie & Series Photo Gallery */}
       {photosList.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
-            Photos &amp; Stills ({photosList.length})
+            {item.title} Photos &amp; Stills ({photosList.length})
           </h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
             {photosList.map((path, idx) => {
@@ -656,7 +758,7 @@ export default async function TitleDetailPage({ params }) {
                 >
                   <img
                     src={src}
-                    alt={`${item.title} scene ${idx + 1}`}
+                    alt={`${item.title} still ${idx + 1}`}
                     loading="lazy"
                     className="h-full w-full object-cover hover:scale-105 transition-transform duration-300"
                   />

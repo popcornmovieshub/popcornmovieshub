@@ -1,10 +1,20 @@
 import Link from 'next/link';
 
+function resolvePoster(item) {
+  const raw = item.poster_url || item.poster_path || item.image;
+  if (!raw) return null;
+  if (raw.startsWith('http')) return raw;
+  return `https://image.tmdb.org/t/p/w500${raw.startsWith('/') ? '' : '/'}${raw}`;
+}
+
 export default function MediaCard({ item, rank }) {
-  const rating = item.imdb_rating || item.tmdb_rating;
+  const posterSrc = resolvePoster(item);
+  const rating = item.imdb_rating || item.tmdb_rating || item.vote_average;
   const year =
-    item.release_year || (item.release_date ? String(item.release_date).slice(0, 4) : '');
-  const typeLabel = item.media_type === 'tv' ? 'Series' : 'Movie';
+    item.release_year ||
+    item.year ||
+    (item.release_date ? String(item.release_date).slice(0, 4) : '');
+  const typeLabel = item.media_type === 'tv' || item.type === 'tv' ? 'Series' : 'Movie';
 
   return (
     <Link
@@ -12,9 +22,9 @@ export default function MediaCard({ item, rank }) {
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/75 hover:border-amber-400/60 transition-all"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-800">
-        {item.poster_url ? (
+        {posterSrc ? (
           <img
-            src={item.poster_url}
+            src={posterSrc}
             alt={item.title}
             loading="lazy"
             className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"

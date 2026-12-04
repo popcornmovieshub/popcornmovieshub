@@ -43,9 +43,26 @@ function parseGenres(raw) {
   return [];
 }
 
-function extractTmdbIdFromSlug(slug) {
+function detectIsSeries(item) {
+  const rawType = String(item?.media_type || '').toLowerCase();
+  return (
+    rawType === 'tv' ||
+    rawType === 'series' ||
+    rawType === 'tv_show' ||
+    rawType === 'show' ||
+    Number(item?.seasons_count || 0) > 0 ||
+    (Array.isArray(item?.seasons_data) && item.seasons_data.length > 0)
+  );
+}
+
+function extractTmdbIdFromSlug(slug, releaseYear) {
   const match = String(slug || '').match(/-(\d+)$/);
-  return match ? Number(match[1]) : null;
+  if (!match) return null;
+  const num = Number(match[1]);
+  // Avoid treating a 4-digit release year in the slug (e.g., ozark-2017) as a TMDB ID
+  if (releaseYear && num === Number(releaseYear)) return null;
+  if (num >= 1950 && num <= 2035) return null;
+  return num;
 }
 
 function getOttWatchUrl(providerName, title, fallbackLink) {
@@ -109,15 +126,29 @@ function getCertificationInfo(liveTmdb, isSeries, genres) {
   };
 }
 
-async function fetchLiveTmdbEnrichment(item, slug) {
+async function fetchLiveTmdbEnrichment(item, slug, isSeries) {
   const apiKey = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
   if (!apiKey) return null;
 
-  const type = item.media_type === 'tv' ? 'tv' : 'movie';
-  let resolvedId = item.tmdb_id || extractTmdbIdFromSlug(slug);
+  const type = isSeries ? 'tv' : 'movie';
+  let resolvedId = item.tmdb_id || extractTmdbIdFromSlug(slug, item.release_year);
 
   try {
-    if (!resolvedId && item.title) {
+    let details = null;
+
+    if (resolvedId) {
+      const res = await fetch(
+        `https://api.themoviedb.org/3/${type}/${resolvedId}?api_key=${apiKey}&append_to_response=credits,videos,images,watch/providers,release_dates,content_ratings&include_image_language=en,hi,ta,te,ml,kn,null`,
+        { next: { revalidate: 86400 } }
+      );
+      if (res.ok) {
+        details = await res.json();
+      } else {
+        resolvedId = null;
+      }
+    }
+
+    if (!details && item.title) {
       const yearParam = item.release_year
         ? type === 'tv'
           ? `&first_air_date_year=${item.release_year}`
@@ -129,18 +160,21 @@ async function fetchLiveTmdbEnrichment(item, slug) {
       );
       if (searchRes.ok) {
         const searchJson = await searchRes.json();
-        resolvedId = searchJson.results?.[0]?.id || null;
+        const foundId = searchJson.results?.[0]?.id || null;
+        if (foundId) {
+          resolvedId = foundId;
+          const detailRes = await fetch(
+            `https://api.themoviedb.org/3/${type}/${resolvedId}?api_key=${apiKey}&append_to_response=credits,videos,images,watch/providers,release_dates,content_ratings&include_image_language=en,hi,ta,te,ml,kn,null`,
+            { next: { revalidate: 86400 } }
+          );
+          if (detailRes.ok) {
+            details = await detailRes.json();
+          }
+        }
       }
     }
 
-    if (!resolvedId) return null;
-
-    const res = await fetch(
-      `https://api.themoviedb.org/3/${type}/${resolvedId}?api_key=${apiKey}&append_to_response=credits,videos,images,watch/providers,release_dates,content_ratings&include_image_language=en,hi,ta,te,ml,kn,null`,
-      { next: { revalidate: 86400 } }
-    );
-    if (!res.ok) return null;
-    const details = await res.json();
+    if (!details) return null;
 
     let firstSeasonNumber = null;
     let firstSeasonEpisodes = [];
@@ -242,8 +276,10 @@ export default async function TitleDetailPage({ params }) {
     notFound();
   }
 
+  const isSeries = detectIsSeries(item);
+
   const [liveTmdb, { data: similarPool }] = await Promise.all([
-    fetchLiveTmdbEnrichment(item, slug),
+    fetchLiveTmdbEnrichment(item, slug, isSeries),
     supabase
       .from('media_items')
       .select('id, title, slug, poster_url, poster_path, release_year, imdb_rating, tmdb_rating, genres, original_language, media_type')
@@ -253,11 +289,11 @@ export default async function TitleDetailPage({ params }) {
       .limit(30),
   ]);
 
-  const resolvedTmdbId = item.tmdb_id || liveTmdb?._resolvedTmdbId || extractTmdbIdFromSlug(slug);
+  const resolvedTmdbId =
+    item.tmdb_id || liveTmdb?._resolvedTmdbId || extractTmdbIdFromSlug(slug, item.release_year);
   const genres = parseGenres(item.genres);
   const rating = item.imdb_rating || item.tmdb_rating;
   const ratingPct = rating ? Math.min(100, Math.round(Number(rating) * 10)) : 78;
-  const isSeries = item.media_type === 'tv';
 
   const posterSrc = resolveImage(item.poster_url || item.poster_path, 'w500');
   const backdropSrc = resolveImage(
@@ -721,23 +757,44 @@ export default async function TitleDetailPage({ params }) {
           </div>
         </section>
 
-        {/* Dedicated Official Trailer Player */}
+        {/* Compact Official Trailer Card */}
         {mainTrailerKey && (
-          <section id="official-trailer" className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 sm:p-8 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
-                Official Trailer
-              </h2>
-              <span className="text-xs font-medium text-zinc-400">HD Theater Player</span>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-white/10 bg-black aspect-video shadow-2xl">
-              <iframe
-                src={`https://www.youtube.com/embed/${mainTrailerKey}?rel=0`}
-                title={`${item.title} Official Trailer`}
-                allow="autoplay; encrypted-media; picture-in-picture"
-                allowFullScreen
-                className="h-full w-full"
-              />
+          <section id="official-trailer" className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 sm:p-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-center">
+              <div className="lg:col-span-7 overflow-hidden rounded-xl border border-white/10 bg-black aspect-video shadow-xl">
+                <iframe
+                  src={`https://www.youtube.com/embed/${mainTrailerKey}?rel=0`}
+                  title={`${item.title} Official Trailer`}
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                  className="h-full w-full"
+                />
+              </div>
+
+              <div className="lg:col-span-5 space-y-3">
+                <span className="inline-block rounded-md bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                  Official Trailer
+                </span>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                  {item.title} {item.release_year ? `(${item.release_year})` : ''}
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  Watch the official studio preview in HD. Scroll down for full scene stills, songs, behind-the-scenes clips, and verified audience reviews.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1 text-xs text-zinc-300">
+                  <span className="rounded-lg border border-white/10 bg-zinc-950 px-3 py-1.5">
+                    Format: HD 1080p
+                  </span>
+                  {videosList.length > 1 && (
+                    <a
+                      href="#videos-hub"
+                      className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 font-semibold text-amber-300 hover:bg-amber-400/20 transition-colors"
+                    >
+                      +{videosList.length - 1} More Clips Below
+                    </a>
+                  )}
+                </div>
+              </div>
             </div>
           </section>
         )}
@@ -871,9 +928,11 @@ export default async function TitleDetailPage({ params }) {
         )}
 
         {/* Expandable Seasons & Episodes Accordion */}
-        {isSeries && seasonsList.length > 0 && (
+        {isSeries && (seasonsList.length > 0 || seasonsCount > 0) && (
           <SeasonsAccordion
             tmdbId={resolvedTmdbId}
+            title={item.title}
+            releaseYear={item.release_year}
             seasons={seasonsList}
             initialSeasonNumber={liveTmdb?._firstSeasonNumber || null}
             initialEpisodes={liveTmdb?._firstSeasonEpisodes || []}
@@ -960,10 +1019,12 @@ export default async function TitleDetailPage({ params }) {
         />
 
         {/* 100% On-Site Embedded Videos, Songs & Latest Clips (Right Above Reviews) */}
-        <VideoUpdatesSection
-          title={item.title}
-          videos={videosList}
-        />
+        <div id="videos-hub">
+          <VideoUpdatesSection
+            title={item.title}
+            videos={videosList}
+          />
+        </div>
 
         {/* Sleek Horizontal Audience Score & Sentiment Strip */}
         <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
@@ -1037,7 +1098,7 @@ export default async function TitleDetailPage({ params }) {
                         {rec.title}
                       </h3>
                       <p className="text-[11px] text-zinc-400 mt-0.5">
-                        {rec.release_year || ''} • {rec.media_type === 'tv' ? 'Series' : 'Movie'}
+                        {rec.release_year || ''} • {isSeries ? 'Series' : 'Movie'}
                       </p>
                     </div>
                   </Link>

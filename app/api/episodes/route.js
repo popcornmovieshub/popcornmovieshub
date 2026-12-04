@@ -1,5 +1,14 @@
 import { NextResponse } from 'next/server';
 
+function tmdbFetch(url, key) {
+  const isBearer = String(key).length > 45;
+  const finalUrl = isBearer
+    ? url
+    : `${url}${url.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(key)}`;
+  const headers = isBearer ? { Authorization: `Bearer ${key}` } : {};
+  return fetch(finalUrl, { headers, next: { revalidate: 86400 } });
+}
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   let tmdbId = searchParams.get('tmdbId');
@@ -11,17 +20,22 @@ export async function GET(request) {
     return NextResponse.json({ episodes: [] }, { status: 400 });
   }
 
-  const apiKey = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
+  const apiKey =
+    process.env.TMDB_API_KEY ||
+    process.env.NEXT_PUBLIC_TMDB_API_KEY ||
+    process.env.TMDB_ACCESS_TOKEN ||
+    process.env.TMDB_READ_ACCESS_TOKEN;
+
   if (!apiKey) {
-    return NextResponse.json({ episodes: [] }, { status: 200 });
+    return NextResponse.json({ episodes: [], missingKey: true }, { status: 200 });
   }
 
   try {
     if ((!tmdbId || tmdbId === 'null' || tmdbId === 'undefined') && title) {
       const yParam = year ? `&first_air_date_year=${encodeURIComponent(year)}` : '';
-      const sRes = await fetch(
-        `https://api.themoviedb.org/3/search/tv?api_key=${apiKey}&query=${encodeURIComponent(title)}${yParam}`,
-        { next: { revalidate: 86400 } }
+      const sRes = await tmdbFetch(
+        `https://api.themoviedb.org/3/search/tv?query=${encodeURIComponent(title)}${yParam}`,
+        apiKey
       );
       if (sRes.ok) {
         const sJson = await sRes.json();
@@ -33,9 +47,9 @@ export async function GET(request) {
       return NextResponse.json({ episodes: [] }, { status: 200 });
     }
 
-    const res = await fetch(
-      `https://api.themoviedb.org/3/tv/${encodeURIComponent(tmdbId)}/season/${encodeURIComponent(season)}?api_key=${apiKey}`,
-      { next: { revalidate: 86400 } }
+    const res = await tmdbFetch(
+      `https://api.themoviedb.org/3/tv/${encodeURIComponent(tmdbId)}/season/${encodeURIComponent(season)}`,
+      apiKey
     );
     if (!res.ok) {
       return NextResponse.json({ episodes: [] }, { status: 200 });

@@ -6,10 +6,21 @@ export const revalidate = 3600;
 const TV_REALITY_KEYWORDS = ['reality', 'talk', 'news', 'game show', 'soap', 'documentary'];
 
 function isTvOrRealityShow(item) {
-  if (String(item.media_type || '').toLowerCase() === 'tv_show') return true;
-  const list = Array.isArray(item.genres)
+  const t = String(item?.media_type || '').toLowerCase().trim();
+  if (t === 'tv_show' || t === 'reality') return true;
+
+  const isSeriesType =
+    Number(item?.seasons_count || 0) > 0 ||
+    t === 'tv' ||
+    t === 'series' ||
+    t === 'web_series' ||
+    t === 'show';
+
+  if (!isSeriesType) return false;
+
+  const list = Array.isArray(item?.genres)
     ? item.genres.map((g) => (typeof g === 'string' ? g : g?.name || ''))
-    : typeof item.genres === 'string'
+    : typeof item?.genres === 'string'
     ? item.genres.split(',')
     : [];
   return list.some((g) => TV_REALITY_KEYWORDS.some((kw) => g.toLowerCase().includes(kw)));
@@ -29,14 +40,17 @@ export default async function TvShowsPage({ searchParams }) {
 
   const { data: rows } = await supabase
     .from('media_items')
-    .select(
-      'id, title, slug, poster_url, poster_path, release_year, release_date, imdb_rating, tmdb_rating, genres, original_language, media_type, popularity, revenue'
-    )
-    .in('media_type', ['tv', 'series', 'tv_show'])
+    .select('*')
     .order('popularity', { ascending: false, nullsFirst: false })
-    .limit(600);
+    .limit(1000);
 
-  const tvRealityItems = (rows || []).filter(isTvOrRealityShow);
+  const tvRealityItems = (rows || []).filter(isTvOrRealityShow).map((item) => ({
+    ...item,
+    release_year:
+      item.release_year ||
+      (item.release_date ? Number(String(item.release_date).slice(0, 4)) : null),
+    imdb_rating: item.imdb_rating || item.tmdb_rating || item.vote_average || item.rating || null,
+  }));
 
   return (
     <CatalogHub

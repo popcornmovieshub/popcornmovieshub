@@ -1,3 +1,5 @@
+import BornTodaySection from '../components/BornTodaySection';
+
 import Link from 'next/link';
 import { getSupabaseServer } from '../lib/supabaseServer';
 import MediaCard from '../components/MediaCard';
@@ -241,6 +243,8 @@ export default async function HomePage() {
           </div>
         </section>
       )}
+
+<BornTodaySection />
 
       {/* Binge-Worthy Web Series */}
       {webSeriesOnly.length > 0 && (

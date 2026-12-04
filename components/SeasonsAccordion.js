@@ -4,13 +4,33 @@ import { useState } from 'react';
 
 export default function SeasonsAccordion({
   tmdbId,
+  title = '',
+  releaseYear = '',
   seasons = [],
   initialSeasonNumber = null,
   initialEpisodes = [],
   totalSeasons = 0,
   totalEpisodes = 0,
 }) {
-  const [openSeason, setOpenSeason] = useState(initialSeasonNumber);
+  const normalizedSeasons =
+    seasons.length > 0
+      ? seasons
+      : totalSeasons > 0
+      ? Array.from({ length: totalSeasons }, (_, i) => ({
+          id: i + 1,
+          season_number: i + 1,
+          name: `Season ${i + 1}`,
+          episode_count: 0,
+          air_date: '',
+          poster_path: null,
+          overview: '',
+          vote_average: 0,
+        }))
+      : [];
+
+  const [openSeason, setOpenSeason] = useState(
+    initialSeasonNumber || normalizedSeasons[0]?.season_number || null
+  );
   const [episodesMap, setEpisodesMap] = useState(() =>
     initialSeasonNumber && initialEpisodes.length > 0
       ? { [initialSeasonNumber]: initialEpisodes }
@@ -18,7 +38,7 @@ export default function SeasonsAccordion({
   );
   const [loadingSeason, setLoadingSeason] = useState(null);
 
-  if (!seasons.length && !totalSeasons) return null;
+  if (normalizedSeasons.length === 0) return null;
 
   async function handleToggleSeason(seasonNumber) {
     if (openSeason === seasonNumber) {
@@ -28,12 +48,17 @@ export default function SeasonsAccordion({
 
     setOpenSeason(seasonNumber);
 
-    if (!episodesMap[seasonNumber] && tmdbId) {
+    if (!episodesMap[seasonNumber]) {
       setLoadingSeason(seasonNumber);
       try {
-        const res = await fetch(
-          `/api/episodes?tmdbId=${encodeURIComponent(tmdbId)}&season=${encodeURIComponent(seasonNumber)}`
-        );
+        const params = new URLSearchParams({
+          season: String(seasonNumber),
+          title: String(title || ''),
+          year: String(releaseYear || ''),
+        });
+        if (tmdbId) params.set('tmdbId', String(tmdbId));
+
+        const res = await fetch(`/api/episodes?${params.toString()}`);
         const data = await res.json();
         setEpisodesMap((prev) => ({
           ...prev,
@@ -54,17 +79,18 @@ export default function SeasonsAccordion({
           Seasons &amp; Episodes
         </h2>
         <span className="rounded-lg border border-white/10 bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-zinc-300">
-          {totalSeasons || seasons.length} Season{(totalSeasons || seasons.length) === 1 ? '' : 's'}
+          {totalSeasons || normalizedSeasons.length} Season{(totalSeasons || normalizedSeasons.length) === 1 ? '' : 's'}
           {totalEpisodes > 0 ? ` • ${totalEpisodes} Episodes` : ''}
         </span>
       </div>
 
       <div className="space-y-2.5">
-        {seasons.map((season) => {
+        {normalizedSeasons.map((season) => {
           const sNum = season.season_number;
           const isOpen = openSeason === sNum;
           const epList = episodesMap[sNum] || [];
           const year = season.air_date ? String(season.air_date).slice(0, 4) : '';
+          const epCount = season.episode_count || epList.length;
 
           return (
             <div
@@ -85,7 +111,7 @@ export default function SeasonsAccordion({
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-xs font-bold text-zinc-500">
+                      <div className="flex h-full w-full items-center justify-center text-xs font-bold text-zinc-400">
                         S{sNum}
                       </div>
                     )}
@@ -106,7 +132,8 @@ export default function SeasonsAccordion({
                       )}
                     </div>
                     <p className="text-xs font-medium text-zinc-400">
-                      {season.episode_count || 0} episodes{year ? ` • ${year}` : ''}
+                      {epCount > 0 ? `${epCount} episodes` : 'Click to view episodes'}
+                      {year ? ` • ${year}` : ''}
                     </p>
                     {season.overview && (
                       <p className="text-xs text-zinc-400 line-clamp-1">{season.overview}</p>

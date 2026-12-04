@@ -219,7 +219,6 @@ export default function CatalogHub({
     });
   }, [normalizedItems, selectedYear, selectedGenre, selectedLang, selectedSort]);
 
-  // Curated Sections for Default Hub View
   const curatedSections = useMemo(() => {
     const sections = [
       {
@@ -270,9 +269,6 @@ export default function CatalogHub({
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-black">
             {badgeLabel} Hub
-          </span>
-          <span className="rounded-md border border-white/15 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300">
-            {normalizedItems.length} Titles Indexed
           </span>
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">{heading}</h1>
@@ -463,7 +459,7 @@ export default function CatalogHub({
           <section className="space-y-4 pt-4 border-t border-white/10">
             <div className="flex items-center justify-between">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
-                Explore All {badgeLabel} ({normalizedItems.length})
+                Explore All {badgeLabel}
               </h2>
             </div>
 

@@ -2,10 +2,12 @@ import { NextResponse } from 'next/server';
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
-  const tmdbId = searchParams.get('tmdbId');
+  let tmdbId = searchParams.get('tmdbId');
   const season = searchParams.get('season');
+  const title = searchParams.get('title');
+  const year = searchParams.get('year');
 
-  if (!tmdbId || !season) {
+  if (!season) {
     return NextResponse.json({ episodes: [] }, { status: 400 });
   }
 
@@ -15,6 +17,22 @@ export async function GET(request) {
   }
 
   try {
+    if ((!tmdbId || tmdbId === 'null' || tmdbId === 'undefined') && title) {
+      const yParam = year ? `&first_air_date_year=${encodeURIComponent(year)}` : '';
+      const sRes = await fetch(
+        `https://api.themoviedb.org/3/search/tv?api_key=${apiKey}&query=${encodeURIComponent(title)}${yParam}`,
+        { next: { revalidate: 86400 } }
+      );
+      if (sRes.ok) {
+        const sJson = await sRes.json();
+        tmdbId = sJson.results?.[0]?.id || null;
+      }
+    }
+
+    if (!tmdbId) {
+      return NextResponse.json({ episodes: [] }, { status: 200 });
+    }
+
     const res = await fetch(
       `https://api.themoviedb.org/3/tv/${encodeURIComponent(tmdbId)}/season/${encodeURIComponent(season)}?api_key=${apiKey}`,
       { next: { revalidate: 86400 } }

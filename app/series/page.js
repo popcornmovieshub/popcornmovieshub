@@ -1,86 +1,52 @@
-import Link from 'next/link';
 import { getSupabaseServer } from '../../lib/supabaseServer';
-import MediaCard from '../../components/MediaCard';
+import CatalogHub from '../../components/CatalogHub';
+
+export const revalidate = 3600;
+
+const REALITY_KEYWORDS = ['reality', 'talk', 'news', 'game show', 'soap'];
+
+function isRealityOrTalkShow(genresRaw) {
+  const list = Array.isArray(genresRaw)
+    ? genresRaw.map((g) => (typeof g === 'string' ? g : g?.name || ''))
+    : typeof genresRaw === 'string'
+    ? genresRaw.split(',')
+    : [];
+  return list.some((g) => REALITY_KEYWORDS.some((kw) => g.toLowerCase().includes(kw)));
+}
 
 export const metadata = {
-  title: 'Web Series & TV Shows — Top Rated, Streaming & Popular',
+  title: 'Web Series 2026, 2025 & Top Streaming Shows — Sci-Fi, Horror, Thriller & Comedy | PopcornMoviesHub',
   description:
-    'Discover top-rated web series and TV shows, complete seasons and episodes guide, trailers, and OTT streaming platforms.',
+    'Discover 2026 and 2025 scripted web series on Netflix, Prime Video, and JioHotstar across Science Fiction, Horror, Thriller, Crime, and Comedy.',
   alternates: { canonical: 'https://popcornmovieshub.vercel.app/series' },
   robots: { index: true, follow: true },
 };
 
-const FILTERS = [
-  { key: 'all', label: 'All Web Series' },
-  { key: 'popular', label: 'Most Popular' },
-  { key: 'top-rated', label: 'Top 250 TV Shows' },
-  { key: 'streaming', label: "What's on Streaming" },
-];
-
-export default async function SeriesPage({ searchParams }) {
-  const params = (await searchParams) || {};
-  const filter = params.filter || 'all';
+export default async function WebSeriesPage({ searchParams }) {
+  const resolvedParams = (await searchParams) || {};
   const supabase = getSupabaseServer();
 
-  let query = supabase
+  const { data: rows } = await supabase
     .from('media_items')
-    .select('*')
-    .eq('media_type', 'tv')
-    .limit(40);
+    .select(
+      'id, title, slug, poster_url, poster_path, release_year, release_date, imdb_rating, tmdb_rating, genres, original_language, media_type, popularity, revenue'
+    )
+    .in('media_type', ['tv', 'series'])
+    .order('popularity', { ascending: false, nullsFirst: false })
+    .limit(600);
 
-  if (filter === 'top-rated') {
-    query = query.order('imdb_rating', { ascending: false, nullsFirst: false });
-  } else if (filter === 'popular' || filter === 'streaming') {
-    query = query.order('popularity', { ascending: false, nullsFirst: false });
-  } else {
-    query = query.order('created_at', { ascending: false });
-  }
-
-  const { data: series } = await query;
-  const list = series || [];
+  const scriptedSeriesOnly = (rows || []).filter((item) => !isRealityOrTalkShow(item.genres));
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-          Web Series &amp; TV Shows
-        </h1>
-        <p className="text-xs sm:text-sm text-zinc-400">
-          Browse trending Indian and international web series with seasons, episodes, and OTT details.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <Link
-            key={f.key}
-            href={f.key === 'all' ? '/series' : `/series?filter=${f.key}`}
-            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
-              filter === f.key
-                ? 'bg-amber-400 text-black'
-                : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
-            }`}
-          >
-            {f.label}
-          </Link>
-        ))}
-      </div>
-
-      {list.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-10 text-center text-sm text-zinc-400">
-          No web series found yet. Check back soon!
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {list.map((item, idx) => (
-            <MediaCard
-              key={item.id}
-              item={item}
-              rank={filter === 'top-rated' ? idx + 1 : undefined}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+    <CatalogHub
+      heading="Web Series — Scripted Shows by Year & Genre"
+      subtitle="Binge-worthy scripted web series from Netflix, Prime Video, JioHotstar, and global streaming platforms — sorted by release year and genre."
+      badgeLabel="Web Series"
+      items={scriptedSeriesOnly}
+      initialYear={resolvedParams.year || 'all'}
+      initialGenre={resolvedParams.genre || 'All Genres'}
+      initialLang={resolvedParams.lang || 'all'}
+      initialSort={resolvedParams.sort || 'trending'}
+    />
   );
 }

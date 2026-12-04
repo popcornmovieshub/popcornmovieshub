@@ -65,18 +65,27 @@ export default function WatchlistButtons({ mediaId }) {
   }
 
   return (
-    <div className="flex flex-wrap gap-2.5">
+    <div className="flex flex-wrap items-center gap-2.5">
       <button
         type="button"
         disabled={busy}
         onClick={() => toggleList('watchlist')}
-        className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold transition-colors ${
+        className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
           status === 'watchlist'
             ? 'bg-amber-400 text-black'
             : 'bg-amber-400/95 text-black hover:bg-amber-300'
         }`}
       >
-        <span>{status === 'watchlist' ? '✓' : '+'}</span>
+        {status === 'watchlist' ? (
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        ) : (
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+        )}
         <span>{status === 'watchlist' ? 'In Watchlist' : 'Add to Watchlist'}</span>
       </button>
 
@@ -84,14 +93,17 @@ export default function WatchlistButtons({ mediaId }) {
         type="button"
         disabled={busy}
         onClick={() => toggleList('watched')}
-        className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
+        className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors ${
           status === 'watched'
-            ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-            : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300'
+            ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+            : 'border-white/15 bg-zinc-900/90 text-zinc-200 hover:border-white/30 hover:text-white'
         }`}
       >
-        <span>✓</span>
-        <span>{status === 'watched' ? 'Marked as Watched' : 'Mark as Watched'}</span>
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <span>{status === 'watched' ? 'Watched' : 'Mark as Watched'}</span>
       </button>
     </div>
   );

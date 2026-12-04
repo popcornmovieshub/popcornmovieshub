@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getSupabaseServer } from '../../../lib/supabaseServer';
+import HeroBackdropVideo from '../../../components/HeroBackdropVideo';
 import WatchlistButtons from '../../../components/WatchlistButtons';
 import ReviewSection from '../../../components/ReviewSection';
 import SeasonsAccordion from '../../../components/SeasonsAccordion';
 import MediaGallery from '../../../components/MediaGallery';
 import VideoUpdatesSection from '../../../components/VideoUpdatesSection';
-import AudienceVerdictPoll from '../../../components/AudienceVerdictPoll';
 
 function resolveImage(raw, size = 'w500') {
   if (!raw) return null;
@@ -41,6 +41,11 @@ function parseGenres(raw) {
       .filter(Boolean);
   }
   return [];
+}
+
+function extractTmdbIdFromSlug(slug) {
+  const match = String(slug || '').match(/-(\d+)$/);
+  return match ? Number(match[1]) : null;
 }
 
 function getOttWatchUrl(providerName, title, fallbackLink) {
@@ -83,31 +88,55 @@ function getCertificationInfo(liveTmdb, isSeries, genres) {
     return {
       badge: cert || '18+ / A',
       label: 'Adults Only (Mature Themes)',
-      tone: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+      tone: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
     };
   }
-  if (['U', 'G', 'PG', 'TV-G', 'TV-PG', 'TV-Y', 'TV-Y7'].includes(upper) || gLower.includes('family') || gLower.includes('animation')) {
+  if (
+    ['U', 'G', 'PG', 'TV-G', 'TV-PG', 'TV-Y', 'TV-Y7'].includes(upper) ||
+    gLower.includes('family') ||
+    gLower.includes('animation')
+  ) {
     return {
       badge: cert || 'U / Family',
       label: 'Family-Friendly Viewing',
-      tone: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+      tone: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
     };
   }
   return {
     badge: cert || 'U/A 13+',
     label: 'Parental Guidance Recommended for Kids',
-    tone: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+    tone: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
   };
 }
 
-async function fetchLiveTmdbEnrichment(item) {
+async function fetchLiveTmdbEnrichment(item, slug) {
   const apiKey = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
-  if (!apiKey || !item?.tmdb_id) return null;
+  if (!apiKey) return null;
 
   const type = item.media_type === 'tv' ? 'tv' : 'movie';
+  let resolvedId = item.tmdb_id || extractTmdbIdFromSlug(slug);
+
   try {
+    if (!resolvedId && item.title) {
+      const yearParam = item.release_year
+        ? type === 'tv'
+          ? `&first_air_date_year=${item.release_year}`
+          : `&year=${item.release_year}`
+        : '';
+      const searchRes = await fetch(
+        `https://api.themoviedb.org/3/search/${type}?api_key=${apiKey}&query=${encodeURIComponent(item.title)}${yearParam}`,
+        { next: { revalidate: 86400 } }
+      );
+      if (searchRes.ok) {
+        const searchJson = await searchRes.json();
+        resolvedId = searchJson.results?.[0]?.id || null;
+      }
+    }
+
+    if (!resolvedId) return null;
+
     const res = await fetch(
-      `https://api.themoviedb.org/3/${type}/${item.tmdb_id}?api_key=${apiKey}&append_to_response=credits,videos,images,watch/providers,release_dates,content_ratings&include_image_language=en,hi,ta,te,ml,kn,null`,
+      `https://api.themoviedb.org/3/${type}/${resolvedId}?api_key=${apiKey}&append_to_response=credits,videos,images,watch/providers,release_dates,content_ratings&include_image_language=en,hi,ta,te,ml,kn,null`,
       { next: { revalidate: 86400 } }
     );
     if (!res.ok) return null;
@@ -119,7 +148,7 @@ async function fetchLiveTmdbEnrichment(item) {
       const validSeasons = (details.seasons || []).filter((s) => s.season_number > 0);
       firstSeasonNumber = validSeasons[0]?.season_number || 1;
       const epRes = await fetch(
-        `https://api.themoviedb.org/3/tv/${item.tmdb_id}/season/${firstSeasonNumber}?api_key=${apiKey}`,
+        `https://api.themoviedb.org/3/tv/${resolvedId}/season/${firstSeasonNumber}?api_key=${apiKey}`,
         { next: { revalidate: 86400 } }
       );
       if (epRes.ok) {
@@ -153,6 +182,7 @@ async function fetchLiveTmdbEnrichment(item) {
 
     return {
       ...details,
+      _resolvedTmdbId: resolvedId,
       _firstSeasonNumber: firstSeasonNumber,
       _firstSeasonEpisodes: firstSeasonEpisodes,
       _collectionParts: collectionParts,
@@ -213,7 +243,7 @@ export default async function TitleDetailPage({ params }) {
   }
 
   const [liveTmdb, { data: similarPool }] = await Promise.all([
-    item.tmdb_id ? fetchLiveTmdbEnrichment(item) : Promise.resolve(null),
+    fetchLiveTmdbEnrichment(item, slug),
     supabase
       .from('media_items')
       .select('id, title, slug, poster_url, poster_path, release_year, imdb_rating, tmdb_rating, genres, original_language, media_type')
@@ -223,13 +253,15 @@ export default async function TitleDetailPage({ params }) {
       .limit(30),
   ]);
 
+  const resolvedTmdbId = item.tmdb_id || liveTmdb?._resolvedTmdbId || extractTmdbIdFromSlug(slug);
   const genres = parseGenres(item.genres);
   const rating = item.imdb_rating || item.tmdb_rating;
+  const ratingPct = rating ? Math.min(100, Math.round(Number(rating) * 10)) : 78;
   const isSeries = item.media_type === 'tv';
 
   const posterSrc = resolveImage(item.poster_url || item.poster_path, 'w500');
   const backdropSrc = resolveImage(
-    item.backdrop_url || item.backdrop_path || item.poster_url || item.poster_path,
+    item.backdrop_url || item.backdrop_path || liveTmdb?.backdrop_path || item.poster_url || item.poster_path,
     'w1280'
   );
 
@@ -247,7 +279,9 @@ export default async function TitleDetailPage({ params }) {
     Array.isArray(item.crew_data) && item.crew_data.length > 0
       ? item.crew_data
       : (liveTmdb?.credits?.crew || [])
-          .filter((c) => ['Director', 'Creator', 'Writer', 'Producer', 'Original Music Composer'].includes(c.job))
+          .filter((c) =>
+            ['Director', 'Creator', 'Writer', 'Producer', 'Original Music Composer'].includes(c.job)
+          )
           .slice(0, 7)
           .map((c) => ({
             id: c.id,
@@ -348,7 +382,6 @@ export default async function TitleDetailPage({ params }) {
     .join(', ');
   const ottNames = ottList.map((o) => o.name).join(', ');
 
-  // Rank "You May Also Like" by shared genres & language
   const similarTitles = (similarPool || [])
     .map((cand) => {
       const candGenres = parseGenres(cand.genres);
@@ -461,64 +494,59 @@ export default async function TitleDetailPage({ params }) {
   ];
 
   return (
-    <div className="pb-14 space-y-10">
+    <div className="pb-16 space-y-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* AMDB-Style Full-Bleed Cinematic Hero Banner */}
-      <section className="relative overflow-hidden border-b border-zinc-800 bg-zinc-950">
-        {backdropSrc && (
-          <img
-            src={backdropSrc}
-            alt={item.title}
-            className="absolute inset-0 h-full w-full object-cover opacity-40"
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/75 to-zinc-950/35" />
+      {/* Full-Bleed Ambient Video Hero Section */}
+      <section className="relative overflow-hidden border-b border-white/10 bg-zinc-950">
+        <HeroBackdropVideo
+          trailerKey={mainTrailerKey}
+          backdropSrc={backdropSrc}
+          title={item.title}
+        />
 
-        <div className="relative z-10 mx-auto max-w-7xl px-4 pt-6 pb-8 sm:pt-10 sm:pb-10 space-y-6">
-          {/* Breadcrumb */}
+        <div className="relative z-10 mx-auto max-w-7xl px-4 pt-6 pb-10 sm:pt-10 sm:pb-12 space-y-6">
           <nav className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-            <Link href="/" className="hover:text-amber-400">Home</Link>
-            <span>›</span>
-            <Link href={isSeries ? '/series' : '/movies'} className="hover:text-amber-400">
+            <Link href="/" className="hover:text-amber-400 transition-colors">Home</Link>
+            <span>/</span>
+            <Link href={isSeries ? '/series' : '/movies'} className="hover:text-amber-400 transition-colors">
               {isSeries ? 'Web Series' : 'Movies'}
             </Link>
-            <span>›</span>
-            <span className="text-zinc-200 font-semibold line-clamp-1">{item.title}</span>
+            <span>/</span>
+            <span className="text-zinc-200 font-medium line-clamp-1">{item.title}</span>
           </nav>
 
-          {/* Metadata Pills + Watch On OTT Badges */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-black uppercase text-black">
+              <span className="rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-black">
                 {isSeries ? 'Series' : 'Movie'}
               </span>
-              <span className="rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1 text-xs font-bold text-zinc-200">
+              <span className="rounded-md border border-white/15 bg-zinc-950/80 px-2.5 py-1 text-xs font-medium text-zinc-200">
                 {statusText}
               </span>
               {item.release_year && (
-                <span className="rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1 text-xs font-bold text-zinc-200">
+                <span className="rounded-md border border-white/15 bg-zinc-950/80 px-2.5 py-1 text-xs font-medium text-zinc-200">
                   {item.release_year}
                 </span>
               )}
-              <span className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${certInfo.tone}`}>
+              <span className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${certInfo.tone}`}>
                 {certInfo.badge}
               </span>
               {isSeries && seasonsCount > 0 && (
-                <span className="rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1 text-xs font-bold text-amber-300">
+                <span className="rounded-md border border-white/15 bg-zinc-950/80 px-2.5 py-1 text-xs font-semibold text-amber-300">
                   {seasonsCount} Season{seasonsCount === 1 ? '' : 's'}
                 </span>
               )}
               {isSeries && episodesCount > 0 && (
-                <span className="rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1 text-xs font-bold text-zinc-200">
+                <span className="rounded-md border border-white/15 bg-zinc-950/80 px-2.5 py-1 text-xs font-medium text-zinc-200">
                   {episodesCount} Episodes
                 </span>
               )}
               {item.runtime > 0 && (
-                <span className="rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1 text-xs font-bold text-zinc-200">
+                <span className="rounded-md border border-white/15 bg-zinc-950/80 px-2.5 py-1 text-xs font-medium text-zinc-200">
                   {item.runtime} min
                 </span>
               )}
@@ -526,14 +554,14 @@ export default async function TitleDetailPage({ params }) {
 
             {ottList.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-xs font-bold text-zinc-400">Watch on:</span>
+                <span className="text-xs font-semibold text-zinc-400">Watch on:</span>
                 {ottList.map((provider, i) => (
                   <a
                     key={`hero-ott-${provider.name}-${i}`}
                     href={provider.url}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900/95 px-2.5 py-1 text-xs font-bold text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-950/85 px-3 py-1 text-xs font-semibold text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
                   >
                     {provider.logo && (
                       <img
@@ -542,7 +570,7 @@ export default async function TitleDetailPage({ params }) {
                         className="h-4 w-4 rounded"
                       />
                     )}
-                    <span>{provider.name} ↗</span>
+                    <span>{provider.name}</span>
                   </a>
                 ))}
               </div>
@@ -557,9 +585,8 @@ export default async function TitleDetailPage({ params }) {
             )}
           </div>
 
-          {/* Poster + Rating + Clean Action Buttons */}
           <div className="flex flex-col sm:flex-row sm:items-end gap-6 pt-2">
-            <div className="w-40 sm:w-48 shrink-0 overflow-hidden rounded-2xl border-2 border-zinc-700 bg-zinc-900 shadow-2xl aspect-[2/3]">
+            <div className="w-40 sm:w-48 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-zinc-900 shadow-2xl aspect-[2/3]">
               {posterSrc ? (
                 <img src={posterSrc} alt={item.title} className="h-full w-full object-cover" />
               ) : (
@@ -571,30 +598,43 @@ export default async function TitleDetailPage({ params }) {
 
             <div className="flex-1 space-y-4">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="rounded-2xl border border-zinc-700/80 bg-zinc-900/90 px-4 py-2.5">
+                <div className="rounded-xl border border-white/10 bg-zinc-950/85 px-4 py-2.5 backdrop-blur-md">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                     IMDb / Score
                   </p>
-                  <p className="text-xl font-black text-amber-400">
-                    ★ {rating ? Number(rating).toFixed(1) : 'NR'}
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xl font-black text-amber-400">
+                    <svg className="h-5 w-5 fill-amber-400" viewBox="0 0 24 24">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    <span>{rating ? Number(rating).toFixed(1) : 'NR'}</span>
                     <span className="text-xs font-normal text-zinc-500">/10</span>
-                  </p>
+                  </div>
                 </div>
 
-                <div className="rounded-2xl border border-zinc-700/80 bg-zinc-900/90 px-4 py-2.5">
+                <div className="rounded-xl border border-white/10 bg-zinc-950/85 px-4 py-2.5 backdrop-blur-md">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                     Popularity
                   </p>
-                  <p className="text-xl font-black text-emerald-400">▲ #{popularityRank}</p>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xl font-black text-emerald-400">
+                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+                      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                      <polyline points="17 6 23 6 23 12" />
+                    </svg>
+                    <span>#{popularityRank}</span>
+                  </div>
                 </div>
 
-                <a
-                  href="#videos-section"
-                  className="inline-flex items-center gap-2 rounded-2xl border border-zinc-600 bg-zinc-900/95 px-5 py-3.5 text-xs sm:text-sm font-extrabold text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
-                >
-                  <span>▶</span>
-                  <span>Watch Trailer &amp; Clips</span>
-                </a>
+                {mainTrailerKey && (
+                  <a
+                    href="#official-trailer"
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-zinc-950/90 px-5 py-3.5 text-xs sm:text-sm font-bold text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
+                  >
+                    <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24">
+                      <polygon points="5 3 19 12 5 21 5 3" />
+                    </svg>
+                    <span>Watch Official Trailer</span>
+                  </a>
+                )}
               </div>
 
               <WatchlistButtons mediaId={item.id} />
@@ -605,7 +645,7 @@ export default async function TitleDetailPage({ params }) {
                     <Link
                       key={g}
                       href={`${isSeries ? '/series' : '/movies'}?genre=${encodeURIComponent(g)}`}
-                      className="rounded-full border border-zinc-700 bg-zinc-900/85 px-3 py-1 text-xs font-semibold text-zinc-200 hover:border-amber-400 hover:text-amber-400"
+                      className="rounded-full border border-white/15 bg-zinc-950/80 px-3.5 py-1 text-xs font-medium text-zinc-200 hover:border-amber-400 hover:text-amber-400 transition-colors"
                     >
                       {g}
                     </Link>
@@ -619,19 +659,19 @@ export default async function TitleDetailPage({ params }) {
 
       {/* Main Content Container */}
       <div className="mx-auto max-w-7xl px-4 space-y-10">
-        {/* Storyline + Family Guide + Specs */}
+        {/* Storyline + Viewing Guide */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 sm:p-8 space-y-4">
-            <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
+          <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-zinc-900/60 p-6 sm:p-8 space-y-4">
+            <h2 className="text-xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
               Storyline &amp; Overview
             </h2>
             <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
               {item.overview || `Detailed plot synopsis for ${item.title} is being updated.`}
             </p>
 
-            <div className="pt-2 border-t border-zinc-800/80">
+            <div className="pt-3 border-t border-white/10">
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                <strong className="text-amber-400">Why {item.title} Is Famous: </strong>
+                <strong className="text-amber-400">Editorial Highlight: </strong>
                 {item.title}
                 {item.release_year ? ` (${item.release_year})` : ''} stands out among{' '}
                 {genres.length ? genres.join(' and ') : 'modern'} releases
@@ -645,48 +685,74 @@ export default async function TitleDetailPage({ params }) {
             </div>
           </div>
 
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-4">
-            <h3 className="text-base font-extrabold text-white border-l-4 border-amber-400 pl-3">
-              Viewing Guide &amp; Details
+          <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-4">
+            <h3 className="text-base font-bold text-white border-l-4 border-amber-400 pl-3">
+              Viewing Guide &amp; Specifications
             </h3>
-            <div className={`rounded-2xl border p-3.5 ${certInfo.tone}`}>
-              <p className="text-xs font-black uppercase">{certInfo.badge}</p>
+            <div className={`rounded-xl border p-3.5 ${certInfo.tone}`}>
+              <p className="text-xs font-extrabold uppercase tracking-wide">{certInfo.badge}</p>
               <p className="text-xs mt-0.5">{certInfo.label}</p>
             </div>
 
             <dl className="space-y-2.5 text-xs">
               {directorNames && (
-                <div className="flex justify-between gap-2 border-b border-zinc-800/70 pb-2">
+                <div className="flex justify-between gap-2 border-b border-white/10 pb-2">
                   <dt className="text-zinc-400">Director / Creator</dt>
-                  <dd className="font-bold text-white text-right">{directorNames}</dd>
+                  <dd className="font-semibold text-white text-right">{directorNames}</dd>
                 </div>
               )}
               {studios && (
-                <div className="flex justify-between gap-2 border-b border-zinc-800/70 pb-2">
+                <div className="flex justify-between gap-2 border-b border-white/10 pb-2">
                   <dt className="text-zinc-400">Studios</dt>
-                  <dd className="font-bold text-white text-right line-clamp-1">{studios}</dd>
+                  <dd className="font-semibold text-white text-right line-clamp-1">{studios}</dd>
                 </div>
               )}
               {countries && (
-                <div className="flex justify-between gap-2 border-b border-zinc-800/70 pb-2">
+                <div className="flex justify-between gap-2 border-b border-white/10 pb-2">
                   <dt className="text-zinc-400">Country</dt>
-                  <dd className="font-bold text-white text-right">{countries}</dd>
+                  <dd className="font-semibold text-white text-right">{countries}</dd>
                 </div>
               )}
               <div className="flex justify-between gap-2">
                 <dt className="text-zinc-400">Original Language</dt>
-                <dd className="font-bold text-white uppercase">{item.original_language || 'EN'}</dd>
+                <dd className="font-semibold text-white uppercase">{item.original_language || 'EN'}</dd>
               </div>
             </dl>
           </div>
         </section>
 
+        {/* Dedicated Official Trailer Player */}
+        {mainTrailerKey && (
+          <section id="official-trailer" className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 sm:p-8 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
+                Official Trailer
+              </h2>
+              <span className="text-xs font-medium text-zinc-400">HD Theater Player</span>
+            </div>
+            <div className="overflow-hidden rounded-xl border border-white/10 bg-black aspect-video shadow-2xl">
+              <iframe
+                src={`https://www.youtube.com/embed/${mainTrailerKey}?rel=0`}
+                title={`${item.title} Official Trailer`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+                className="h-full w-full"
+              />
+            </div>
+          </section>
+        )}
+
         {/* Awards Banner */}
         {hasAwards && (
-          <section className="rounded-2xl border border-amber-500/35 bg-gradient-to-r from-amber-500/15 via-zinc-900 to-zinc-900 p-5 flex items-center gap-4">
-            <span className="text-3xl">🏆</span>
+          <section className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-zinc-900 to-zinc-900 p-5 flex items-center gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/10 text-amber-400">
+              <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <circle cx="12" cy="8" r="6" />
+                <path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11" />
+              </svg>
+            </div>
             <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-400">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
                 Awards &amp; Nominations
               </h2>
               <p className="text-sm sm:text-base font-semibold text-white mt-0.5">{item.awards}</p>
@@ -697,19 +763,19 @@ export default async function TitleDetailPage({ params }) {
         {/* Box Office (USD) + Where to Watch Online */}
         <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {(budgetUsd || revenueUsd) && (
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-4">
-              <h2 className="text-lg font-extrabold text-white border-l-4 border-amber-400 pl-3">
+            <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-4">
+              <h2 className="text-lg font-bold text-white border-l-4 border-amber-400 pl-3">
                 Box Office &amp; Collection (USD)
               </h2>
               <div className="grid grid-cols-2 gap-4">
                 {budgetUsd && (
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+                  <div className="rounded-xl border border-white/10 bg-zinc-950 p-4">
                     <p className="text-xs text-zinc-400">Production Budget</p>
                     <p className="mt-1 text-xl font-black text-white">{budgetUsd}</p>
                   </div>
                 )}
                 {revenueUsd && (
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+                  <div className="rounded-xl border border-white/10 bg-zinc-950 p-4">
                     <p className="text-xs text-zinc-400">Worldwide Gross</p>
                     <p className="mt-1 text-xl font-black text-emerald-400">{revenueUsd}</p>
                   </div>
@@ -719,11 +785,11 @@ export default async function TitleDetailPage({ params }) {
           )}
 
           <div
-            className={`rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-4 ${
+            className={`rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-4 ${
               !budgetUsd && !revenueUsd ? 'md:col-span-2' : ''
             }`}
           >
-            <h2 className="text-lg font-extrabold text-white border-l-4 border-amber-400 pl-3">
+            <h2 className="text-lg font-bold text-white border-l-4 border-amber-400 pl-3">
               Where to Watch Online (OTT Links)
             </h2>
             {ottList.length > 0 ? (
@@ -734,7 +800,7 @@ export default async function TitleDetailPage({ params }) {
                     href={provider.url}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="group flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 hover:border-amber-400 transition-colors"
+                    className="group flex items-center gap-3 rounded-xl border border-white/15 bg-zinc-950 px-4 py-2.5 hover:border-amber-400 transition-colors"
                   >
                     {provider.logo && (
                       <img
@@ -745,9 +811,9 @@ export default async function TitleDetailPage({ params }) {
                     )}
                     <div>
                       <p className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400">
-                        {provider.name} ↗
+                        {provider.name}
                       </p>
-                      <p className="text-[11px] text-emerald-400 font-semibold">
+                      <p className="text-[11px] text-emerald-400 font-medium">
                         Stream Now in India
                       </p>
                     </div>
@@ -764,23 +830,23 @@ export default async function TitleDetailPage({ params }) {
 
         {/* Franchise / Sequels Watch Order */}
         {collectionParts.length > 1 && (
-          <section className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 sm:p-8 space-y-4">
-            <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
+          <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 sm:p-8 space-y-4">
+            <h2 className="text-xl font-bold text-white border-l-4 border-amber-400 pl-3">
               {collectionName || 'Franchise & Watch Order'}
             </h2>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
               {collectionParts.map((part, idx) => {
-                const isCurrent = Number(part.id) === Number(item.tmdb_id);
+                const isCurrent = Number(part.id) === Number(resolvedTmdbId);
                 return (
                   <div
                     key={part.id}
-                    className={`overflow-hidden rounded-2xl border p-2.5 ${
+                    className={`overflow-hidden rounded-xl border p-2.5 ${
                       isCurrent
                         ? 'border-amber-400 bg-amber-400/10'
-                        : 'border-zinc-800 bg-zinc-950/70'
+                        : 'border-white/10 bg-zinc-950/75'
                     }`}
                   >
-                    <div className="aspect-[2/3] overflow-hidden rounded-xl bg-zinc-800 mb-2">
+                    <div className="aspect-[2/3] overflow-hidden rounded-lg bg-zinc-800 mb-2">
                       {part.poster_path && (
                         <img
                           src={`https://image.tmdb.org/t/p/w300${part.poster_path}`}
@@ -790,7 +856,7 @@ export default async function TitleDetailPage({ params }) {
                         />
                       )}
                     </div>
-                    <span className="text-[10px] font-extrabold uppercase text-amber-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
                       Part {idx + 1} {isCurrent ? '• Viewing' : ''}
                     </span>
                     <p className="text-xs font-bold text-white line-clamp-1">{part.title}</p>
@@ -804,10 +870,10 @@ export default async function TitleDetailPage({ params }) {
           </section>
         )}
 
-        {/* AMDB-Style Expandable Seasons & Episodes Accordion */}
-        {isSeries && (
+        {/* Expandable Seasons & Episodes Accordion */}
+        {isSeries && seasonsList.length > 0 && (
           <SeasonsAccordion
-            tmdbId={item.tmdb_id}
+            tmdbId={resolvedTmdbId}
             seasons={seasonsList}
             initialSeasonNumber={liveTmdb?._firstSeasonNumber || null}
             initialEpisodes={liveTmdb?._firstSeasonEpisodes || []}
@@ -820,10 +886,10 @@ export default async function TitleDetailPage({ params }) {
         {(castList.length > 0 || crewList.length > 0) && (
           <section className="space-y-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
                 Top Cast &amp; Crew
               </h2>
-              <span className="text-xs text-zinc-400">Click any person for full filmography</span>
+              <span className="text-xs text-zinc-400">Select any profile for full filmography</span>
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7">
@@ -831,9 +897,9 @@ export default async function TitleDetailPage({ params }) {
                 <Link
                   key={`cast-${person.id}-${person.character}`}
                   href={`/person/${toPersonSlug(person.name, person.id)}`}
-                  className="group flex flex-col items-center text-center rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3 hover:border-amber-400/60 transition-all"
+                  className="group flex flex-col items-center text-center rounded-xl border border-white/10 bg-zinc-900/50 p-3 hover:border-amber-400/60 transition-all"
                 >
-                  <div className="h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-full border-2 border-zinc-700 group-hover:border-amber-400 transition-colors bg-zinc-800">
+                  <div className="h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-full border border-white/15 group-hover:border-amber-400 transition-colors bg-zinc-800">
                     {person.profile_path ? (
                       <img
                         src={`https://image.tmdb.org/t/p/w300${person.profile_path}`}
@@ -860,9 +926,9 @@ export default async function TitleDetailPage({ params }) {
                 <Link
                   key={`crew-${member.id}-${member.job}`}
                   href={`/person/${toPersonSlug(member.name, member.id)}`}
-                  className="group flex flex-col items-center text-center rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3 hover:border-amber-400/60 transition-all"
+                  className="group flex flex-col items-center text-center rounded-xl border border-white/10 bg-zinc-900/50 p-3 hover:border-amber-400/60 transition-all"
                 >
-                  <div className="h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-full border-2 border-zinc-700 group-hover:border-amber-400 transition-colors bg-zinc-800">
+                  <div className="h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-full border border-white/15 group-hover:border-amber-400 transition-colors bg-zinc-800">
                     {member.profile_path ? (
                       <img
                         src={`https://image.tmdb.org/t/p/w300${member.profile_path}`}
@@ -879,7 +945,7 @@ export default async function TitleDetailPage({ params }) {
                   <h3 className="mt-2.5 text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
                     {member.name}
                   </h3>
-                  <p className="text-[11px] font-semibold text-amber-400/90">{member.job}</p>
+                  <p className="text-[11px] font-medium text-amber-400/90">{member.job}</p>
                 </Link>
               ))}
             </div>
@@ -893,15 +959,33 @@ export default async function TitleDetailPage({ params }) {
           posters={posterPhotos}
         />
 
-        {/* Trailers, Songs & Latest YouTube Updates (Right Above Comments) */}
+        {/* 100% On-Site Embedded Videos, Songs & Latest Clips (Right Above Reviews) */}
         <VideoUpdatesSection
           title={item.title}
-          releaseYear={item.release_year}
           videos={videosList}
         />
 
-        {/* 1-Click Audience Verdict Poll */}
-        <AudienceVerdictPoll mediaId={item.id} title={item.title} />
+        {/* Sleek Horizontal Audience Score & Sentiment Strip */}
+        <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="space-y-1.5 flex-1">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-400">
+              <span>Audience Reception &amp; Verified Consensus</span>
+              <span className="text-amber-400">{ratingPct}% Positive</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-400"
+                style={{ width: `${ratingPct}%` }}
+              />
+            </div>
+            <p className="text-xs text-zinc-400">
+              Based on verified IMDb / TMDB audience score ({rating ? `${Number(rating).toFixed(1)}/10` : 'Pending'}) and community watchlist activity.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <WatchlistButtons mediaId={item.id} />
+          </div>
+        </section>
 
         {/* Anti-Spam User Reviews & Comments */}
         <ReviewSection mediaId={item.id} title={item.title} />
@@ -910,14 +994,14 @@ export default async function TitleDetailPage({ params }) {
         {similarTitles.length > 0 && (
           <section className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
                 You May Also Like
               </h2>
               <Link
                 href={isSeries ? '/series' : '/movies'}
-                className="text-xs font-bold text-amber-400 hover:underline"
+                className="text-xs font-semibold text-amber-400 hover:underline"
               >
-                Explore more →
+                Explore all
               </Link>
             </div>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
@@ -928,7 +1012,7 @@ export default async function TitleDetailPage({ params }) {
                   <Link
                     key={rec.id}
                     href={`/title/${rec.slug}`}
-                    className="group overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/70 hover:border-amber-400/60 transition-all"
+                    className="group overflow-hidden rounded-xl border border-white/10 bg-zinc-900/70 hover:border-amber-400/60 transition-all"
                   >
                     <div className="relative aspect-[2/3] overflow-hidden bg-zinc-800">
                       {recPoster && (
@@ -940,8 +1024,11 @@ export default async function TitleDetailPage({ params }) {
                         />
                       )}
                       {recRating && (
-                        <span className="absolute top-2 right-2 rounded-lg bg-black/80 px-2 py-0.5 text-xs font-extrabold text-amber-400">
-                          ★ {Number(recRating).toFixed(1)}
+                        <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-md bg-black/85 px-2 py-0.5 text-xs font-bold text-amber-400">
+                          <svg className="h-3 w-3 fill-amber-400" viewBox="0 0 24 24">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                          </svg>
+                          {Number(recRating).toFixed(1)}
                         </span>
                       )}
                     </div>
@@ -961,16 +1048,25 @@ export default async function TitleDetailPage({ params }) {
         )}
 
         {/* 10 Unique Title-Specific FAQs */}
-        <section className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-6 sm:p-8 space-y-4">
-          <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
+        <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 sm:p-8 space-y-4">
+          <h2 className="text-xl font-bold text-white border-l-4 border-amber-400 pl-3">
             Frequently Asked Questions About {item.title}
           </h2>
-          <div className="divide-y divide-zinc-800">
+          <div className="divide-y divide-white/10">
             {uniqueFaqs.map((faq, idx) => (
               <details key={idx} className="group py-3.5" open={idx < 2}>
-                <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-sm sm:text-base font-bold text-white group-hover:text-amber-400">
+                <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-sm sm:text-base font-semibold text-white group-hover:text-amber-400">
                   <span>{faq.q}</span>
-                  <span className="text-amber-400 text-lg">+</span>
+                  <svg
+                    className="h-4 w-4 shrink-0 text-amber-400 transition-transform group-open:rotate-45"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
                 </summary>
                 <p className="mt-2 text-xs sm:text-sm text-zinc-300 leading-relaxed">{faq.a}</p>
               </details>

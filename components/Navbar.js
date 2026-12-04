@@ -1,270 +1,178 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabaseClient } from '../lib/supabaseClient';
 
-const MENU_SECTIONS = [
-  {
-    title: 'Movies',
-    icon: '🎬',
-    links: [
-      { label: 'All Movies', href: '/movies' },
-      { label: 'Release Calendar', href: '/movies?filter=upcoming' },
-      { label: 'Top 250 Movies', href: '/movies?filter=top-rated' },
-      { label: 'Most Popular Movies', href: '/movies?filter=popular' },
-      { label: 'Top Box Office', href: '/movies?filter=box-office' },
-      { label: 'India Movie Spotlight', href: '/indian-hits' },
-    ],
-  },
-  {
-    title: 'TV Shows & Web Series',
-    icon: '📺',
-    links: [
-      { label: 'All Web Series & TV', href: '/series' },
-      { label: "What's on TV & Streaming", href: '/series?filter=streaming' },
-      { label: 'Top 250 TV Shows', href: '/series?filter=top-rated' },
-      { label: 'Most Popular Series', href: '/series?filter=popular' },
-    ],
-  },
-  {
-    title: 'Indian Hits',
-    icon: '🇮🇳',
-    links: [
-      { label: 'All Indian Hits', href: '/indian-hits' },
-      { label: 'Bollywood (Hindi)', href: '/indian-hits?lang=hi' },
-      { label: 'Telugu Cinema', href: '/indian-hits?lang=te' },
-      { label: 'Tamil Cinema', href: '/indian-hits?lang=ta' },
-      { label: 'Malayalam & Kannada', href: '/indian-hits?lang=south' },
-    ],
-  },
-  {
-    title: 'Celebs',
-    icon: '🌟',
-    links: [
-      { label: 'Celebs Hub', href: '/celebs' },
-      { label: 'Born Today', href: '/celebs#born-today' },
-      { label: 'Trending People', href: '/celebs#trending' },
-    ],
-  },
-  {
-    title: 'Watch',
-    icon: '▶️',
-    links: [
-      { label: 'What to Watch', href: '/watch' },
-      { label: 'Latest Trailers', href: '/watch#trailers' },
-      { label: 'Browse All Titles', href: '/browse' },
-    ],
-  },
-  {
-    title: 'Awards & News',
-    icon: '🏆',
-    links: [
-      { label: 'Awards Central & Oscars', href: '/awards' },
-      { label: 'Best of 2026', href: '/awards#best-2026' },
-      { label: 'Trending Entertainment News', href: '/articles' },
-    ],
-  },
-];
-
 export default function Navbar() {
   const router = useRouter();
-  const searchInputRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [query, setQuery] = useState('');
   const [user, setUser] = useState(null);
 
   useEffect(() => {
     supabaseClient.auth.getUser().then(({ data }) => {
       setUser(data?.user || null);
     });
-
     const { data: listener } = supabaseClient.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null);
     });
-
-    function handleKeyDown(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
-      if (e.key === 'Escape') {
-        setMenuOpen(false);
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      listener?.subscription?.unsubscribe();
-      window.removeEventListener('keydown', handleKeyDown);
-    };
+    return () => listener?.subscription?.unsubscribe();
   }, []);
 
   function handleSearch(e) {
     e.preventDefault();
-    const q = searchQuery.trim();
-    if (!q) {
-      router.push('/browse');
-      return;
-    }
+    const trimmed = query.trim();
+    if (!trimmed) return;
     setMenuOpen(false);
-    router.push(`/browse?q=${encodeURIComponent(q)}`);
+    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
   }
 
   return (
-    <>
-      <header className="sticky top-0 z-40 border-b border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-zinc-950/95 backdrop-blur-md">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+        {/* Brand + Menu Trigger */}
+        <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-400 px-2.5 py-1 text-black font-black tracking-tight text-sm sm:text-base hover:bg-amber-300 transition-colors"
+            className="rounded-lg bg-amber-400 px-2.5 py-1 text-sm sm:text-base font-black tracking-tight text-black"
           >
-            <span>PopcornMoviesHub</span>
+            PopcornMoviesHub
           </Link>
 
           <button
             type="button"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Open full navigation menu"
-            className="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold text-white hover:bg-zinc-800 transition-colors"
+            onClick={() => setMenuOpen(!menuOpen)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:border-amber-400/60 hover:text-amber-400 transition-colors"
           >
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.3} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
             <span>Menu</span>
           </button>
+        </div>
 
-          <nav className="hidden lg:flex items-center gap-4 text-xs font-semibold text-zinc-300">
-            <Link href="/movies" className="hover:text-amber-400 transition-colors">
-              Movies
-            </Link>
-            <Link href="/series" className="hover:text-amber-400 transition-colors">
-              Web Series
-            </Link>
-            <Link href="/indian-hits" className="hover:text-amber-400 transition-colors">
-              Indian Hits
-            </Link>
-            <Link href="/celebs" className="hover:text-amber-400 transition-colors">
-              Celebs
-            </Link>
-            <Link href="/awards" className="hover:text-amber-400 transition-colors">
-              Awards
-            </Link>
-          </nav>
+        {/* Primary Category Links */}
+        <nav className="hidden lg:flex items-center gap-5 text-xs font-bold text-zinc-300">
+          <Link href="/movies" className="hover:text-amber-400 transition-colors">
+            Movies
+          </Link>
+          <Link href="/series" className="hover:text-amber-400 transition-colors">
+            Web Series
+          </Link>
+          <Link href="/tv-shows" className="hover:text-amber-400 transition-colors">
+            TV Shows
+          </Link>
+          <Link href="/movies?year=2026" className="hover:text-amber-400 transition-colors">
+            2026 Releases
+          </Link>
+          <Link href="/celebs" className="hover:text-amber-400 transition-colors">
+            Celebs
+          </Link>
+        </nav>
 
-          <form onSubmit={handleSearch} className="relative flex-1 max-w-xl mx-auto">
+        {/* Search Input */}
+        <form onSubmit={handleSearch} className="flex-1 max-w-md">
+          <div className="relative">
             <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search movies, series, celebs..."
-              className="w-full rounded-lg border border-zinc-700/90 bg-zinc-900 py-1.5 pl-3.5 pr-16 text-xs sm:text-sm text-white placeholder-zinc-400 focus:border-amber-400 focus:outline-none"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search movies, web series, actors..."
+              className="w-full rounded-lg border border-white/15 bg-zinc-900 py-1.5 pl-3.5 pr-9 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
             />
-            <span className="hidden sm:inline-block absolute right-9 top-1/2 -translate-y-1/2 rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-              Ctrl K
-            </span>
             <button
               type="submit"
               aria-label="Search"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-amber-400"
             >
-              🔍
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
             </button>
-          </form>
+          </div>
+        </form>
 
-          <div className="flex shrink-0 items-center gap-2">
+        {/* Watchlist & User */}
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/watchlist"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:border-amber-400/60 hover:text-amber-400 transition-colors"
+          >
+            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Watchlist</span>
+          </Link>
+
+          {user ? (
             <Link
               href="/watchlist"
-              className="hidden sm:flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-zinc-800 transition-colors"
+              className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-bold text-amber-400 hover:bg-zinc-700"
             >
-              <span className="text-amber-400">+</span>
-              <span>Watchlist</span>
+              {user.email?.split('@')[0] || 'Account'}
             </Link>
-
-            {user ? (
-              <Link
-                href="/watchlist"
-                className="rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-1.5 text-xs font-bold text-amber-400 hover:bg-zinc-700 transition-colors"
-              >
-                {user.user_metadata?.full_name?.split(' ')[0] || 'My Account'}
-              </Link>
-            ) : (
-              <Link
-                href="/login"
-                className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-black hover:bg-amber-300 transition-colors"
-              >
-                Sign In
-              </Link>
-            )}
-          </div>
+          ) : (
+            <Link
+              href="/login"
+              className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-black hover:bg-amber-300"
+            >
+              Sign In
+            </Link>
+          )}
         </div>
-      </header>
+      </div>
 
+      {/* Expandable Mega Menu */}
       {menuOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-zinc-950/98 backdrop-blur-lg">
-          <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-5">
-              <Link
-                href="/"
-                onClick={() => setMenuOpen(false)}
-                className="rounded-lg bg-amber-400 px-3 py-1.5 text-lg font-black text-black"
-              >
-                PopcornMoviesHub
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => setMenuOpen(false)}
-                aria-label="Close menu"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400 text-lg font-black text-black hover:bg-amber-300"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="mt-8 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
-              {MENU_SECTIONS.map((section) => (
-                <div key={section.title} className="space-y-3">
-                  <h2 className="flex items-center gap-2 text-lg font-extrabold text-white">
-                    <span>{section.icon}</span>
-                    <span>{section.title}</span>
-                  </h2>
-                  <ul className="space-y-2 pl-7">
-                    {section.links.map((item) => (
-                      <li key={item.href}>
-                        <Link
-                          href={item.href}
-                          onClick={() => setMenuOpen(false)}
-                          className="text-sm text-zinc-300 hover:text-amber-400 transition-colors"
-                        >
-                          {item.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800 pt-6 text-xs text-zinc-400">
-              <div className="flex flex-wrap gap-4">
-                <Link href="/watchlist" onClick={() => setMenuOpen(false)} className="hover:text-white">
-                  My Watchlist
-                </Link>
-                <Link href="/about" onClick={() => setMenuOpen(false)} className="hover:text-white">
-                  About Us
-                </Link>
-                <Link href="/contact" onClick={() => setMenuOpen(false)} className="hover:text-white">
-                  Contact
-                </Link>
+        <div className="border-t border-white/10 bg-zinc-950 px-4 py-6">
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 sm:grid-cols-4 text-xs">
+            <div className="space-y-2.5">
+              <p className="font-extrabold uppercase tracking-wider text-amber-400">Movies</p>
+              <div className="flex flex-col space-y-2 text-zinc-300">
+                <Link href="/movies" onClick={() => setMenuOpen(false)} className="hover:text-white">All Movies</Link>
+                <Link href="/movies?year=2026" onClick={() => setMenuOpen(false)} className="hover:text-white">2026 Movies</Link>
+                <Link href="/movies?year=2025" onClick={() => setMenuOpen(false)} className="hover:text-white">2025 Movies</Link>
+                <Link href="/movies?lang=hi" onClick={() => setMenuOpen(false)} className="hover:text-white">Bollywood (Hindi)</Link>
+                <Link href="/movies?lang=south" onClick={() => setMenuOpen(false)} className="hover:text-white">South Indian Cinema</Link>
               </div>
-              <span>Verified Ratings, Trailers &amp; OTT Guide</span>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="font-extrabold uppercase tracking-wider text-amber-400">Web Series &amp; TV</p>
+              <div className="flex flex-col space-y-2 text-zinc-300">
+                <Link href="/series" onClick={() => setMenuOpen(false)} className="hover:text-white">All Web Series</Link>
+                <Link href="/series?year=2026" onClick={() => setMenuOpen(false)} className="hover:text-white">2026 Web Series</Link>
+                <Link href="/series?year=2025" onClick={() => setMenuOpen(false)} className="hover:text-white">2025 Web Series</Link>
+                <Link href="/tv-shows" onClick={() => setMenuOpen(false)} className="hover:text-white">TV &amp; Reality Shows</Link>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="font-extrabold uppercase tracking-wider text-amber-400">Browse by Genre</p>
+              <div className="flex flex-col space-y-2 text-zinc-300">
+                <Link href="/movies?genre=Science%20Fiction" onClick={() => setMenuOpen(false)} className="hover:text-white">Science Fiction</Link>
+                <Link href="/movies?genre=Horror" onClick={() => setMenuOpen(false)} className="hover:text-white">Horror &amp; Supernatural</Link>
+                <Link href="/movies?genre=Comedy" onClick={() => setMenuOpen(false)} className="hover:text-white">Comedy</Link>
+                <Link href="/movies?genre=Action" onClick={() => setMenuOpen(false)} className="hover:text-white">Action &amp; Thriller</Link>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="font-extrabold uppercase tracking-wider text-amber-400">More</p>
+              <div className="flex flex-col space-y-2 text-zinc-300">
+                <Link href="/celebs" onClick={() => setMenuOpen(false)} className="hover:text-white">Celebrities &amp; Directors</Link>
+                <Link href="/watchlist" onClick={() => setMenuOpen(false)} className="hover:text-white">My Watchlist</Link>
+              </div>
             </div>
           </div>
         </div>
       )}
-    </>
+    </header>
   );
 }

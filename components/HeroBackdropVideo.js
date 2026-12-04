@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 export default function HeroBackdropVideo({ trailerKey, backdropSrc, title }) {
   const iframeRef = useRef(null);
   const [muted, setMuted] = useState(true);
+  const [videoLoaded, setVideoLoaded] = useState(false);
 
   function toggleAudio() {
     const nextMuted = !muted;
@@ -23,35 +24,38 @@ export default function HeroBackdropVideo({ trailerKey, backdropSrc, title }) {
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-zinc-950">
-      {backdropSrc && (
+      {/* Fallback image: automatically hides once ambient video loads */}
+      {backdropSrc && (!trailerKey || !videoLoaded) && (
         <img
           src={backdropSrc}
           alt={title}
-          className="absolute inset-0 h-full w-full object-cover opacity-35"
+          className="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-500"
         />
       )}
 
       {trailerKey && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-45">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <iframe
             ref={iframeRef}
+            onLoad={() => setVideoLoaded(true)}
             src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=1&loop=1&playlist=${trailerKey}&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`}
             title={`${title} ambient preview`}
             allow="autoplay; encrypted-media"
-            className="absolute left-1/2 top-1/2 h-[150%] w-[150%] min-h-[540px] min-w-[960px] -translate-x-1/2 -translate-y-1/2 object-cover"
+            className="absolute left-1/2 top-1/2 h-[160%] w-[160%] min-h-[560px] min-w-[1000px] -translate-x-1/2 -translate-y-1/2 object-cover opacity-55"
           />
         </div>
       )}
 
-      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/80 to-zinc-950/35" />
-      <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/90 via-zinc-950/40 to-transparent" />
+      {/* Clean cinematic vignette for text readability */}
+      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/75 to-zinc-950/30" />
+      <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/85 via-zinc-950/35 to-transparent" />
 
       {trailerKey && (
         <button
           type="button"
           onClick={toggleAudio}
           aria-label={muted ? 'Unmute background video' : 'Mute background video'}
-          className="absolute bottom-5 right-5 z-20 inline-flex items-center gap-2 rounded-full border border-white/15 bg-zinc-950/80 px-3.5 py-2 text-xs font-semibold text-zinc-200 backdrop-blur-md hover:border-amber-400/60 hover:text-amber-400 transition-colors"
+          className="absolute bottom-5 right-5 z-20 inline-flex items-center gap-2 rounded-full border border-white/15 bg-zinc-950/85 px-3.5 py-2 text-xs font-semibold text-zinc-200 backdrop-blur-md hover:border-amber-400/60 hover:text-amber-400 transition-colors"
         >
           {muted ? (
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">

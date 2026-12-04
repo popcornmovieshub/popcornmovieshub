@@ -1,12 +1,15 @@
 import Link from 'next/link';
+import { getSupabaseServer } from '../../lib/supabaseServer';
+import BornTodaySection from '../../components/BornTodaySection';
 
-export const metadata = {
-  title: 'Celebs — Trending Actors, Directors & Born Today',
-  description:
-    'Explore popular Bollywood, South Indian, and Hollywood actors and directors, birthdays today, biographies, and complete filmographies.',
-  alternates: { canonical: 'https://popcornmovieshub.vercel.app/celebs' },
-  robots: { index: true, follow: true },
-};
+function tmdbFetch(url, key) {
+  const isBearer = String(key).length > 45;
+  const finalUrl = isBearer
+    ? url
+    : `${url}${url.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(key)}`;
+  const headers = isBearer ? { Authorization: `Bearer ${key}` } : {};
+  return fetch(finalUrl, { headers, next: { revalidate: 86400 } });
+}
 
 function toPersonSlug(name, id) {
   const clean = String(name || 'celebrity')
@@ -16,139 +19,157 @@ function toPersonSlug(name, id) {
   return `${clean}-${id}`;
 }
 
+export const metadata = {
+  title: 'Popular Actors, Actresses & Directors — Born Today & Filmography | PopcornMoviesHub',
+  description:
+    'See celebrities born today and browse trending Bollywood, South Indian, and Hollywood actors, actresses, and directors with complete filmographies.',
+  alternates: { canonical: 'https://popcornmovieshub.vercel.app/celebs' },
+  robots: { index: true, follow: true },
+};
+
 async function getTrendingPeople() {
-  const apiKey = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
-  if (!apiKey) return [];
+  const apiKey =
+    process.env.TMDB_API_KEY ||
+    process.env.NEXT_PUBLIC_TMDB_API_KEY ||
+    process.env.TMDB_ACCESS_TOKEN ||
+    process.env.TMDB_READ_ACCESS_TOKEN;
 
-  try {
-    const [p1Res, p2Res] = await Promise.all([
-      fetch(`https://api.themoviedb.org/3/person/popular?api_key=${apiKey}&page=1`, {
-        next: { revalidate: 21600 },
-      }),
-      fetch(`https://api.themoviedb.org/3/trending/person/week?api_key=${apiKey}`, {
-        next: { revalidate: 21600 },
-      }),
-    ]);
+  const peopleMap = new Map();
 
-    const p1 = p1Res.ok ? await p1Res.json() : { results: [] };
-    const p2 = p2Res.ok ? await p2Res.json() : { results: [] };
+  if (apiKey) {
+    try {
+      const [p1, p2] = await Promise.all([
+        tmdbFetch('https://api.themoviedb.org/3/person/popular?page=1', apiKey).then((r) =>
+          r.ok ? r.json() : null
+        ),
+        tmdbFetch('https://api.themoviedb.org/3/person/popular?page=2', apiKey).then((r) =>
+          r.ok ? r.json() : null
+        ),
+      ]);
 
-    const seen = new Set();
-    const combined = [];
-    for (const person of [...(p2.results || []), ...(p1.results || [])]) {
-      if (!person?.id || seen.has(person.id)) continue;
-      seen.add(person.id);
-      combined.push(person);
-    }
-    return combined.slice(0, 30);
-  } catch {
-    return [];
+      for (const person of [...(p1?.results || []), ...(p2?.results || [])]) {
+        if (!person?.id || !person?.name || peopleMap.has(Number(person.id))) continue;
+        const knownFor = (person.known_for || [])
+          .map((k) => k.title || k.name)
+          .filter(Boolean)
+          .slice(0, 2)
+          .join(', ');
+
+        peopleMap.set(Number(person.id), {
+          id: Number(person.id),
+          name: person.name,
+          profilePath: person.profile_path || null,
+          department: person.known_for_department || 'Acting',
+          knownFor,
+        });
+      }
+    } catch {}
   }
+
+  const supabase = getSupabaseServer();
+  const { data: rows } = await supabase
+    .from('media_items')
+    .select('title, cast_data, crew_data')
+    .order('popularity', { ascending: false, nullsFirst: false })
+    .limit(40);
+
+  for (const row of rows || []) {
+    const localPeople = [
+      ...(Array.isArray(row.cast_data) ? row.cast_data.slice(0, 4) : []),
+      ...(Array.isArray(row.crew_data) ? row.crew_data.slice(0, 1) : []),
+    ];
+    for (const p of localPeople) {
+      if (!p?.id || !p?.name || peopleMap.has(Number(p.id))) continue;
+      peopleMap.set(Number(p.id), {
+        id: Number(p.id),
+        name: p.name,
+        profilePath: p.profile_path || null,
+        department: p.job || 'Acting',
+        knownFor: row.title || '',
+      });
+    }
+  }
+
+  return Array.from(peopleMap.values()).slice(0, 48);
 }
 
-export default async function CelebsPage() {
-  const people = await getTrendingPeople();
-  const bornSpotlight = people.slice(0, 10);
-  const trendingList = people.slice(0, 24);
+export default async function CelebsHubPage() {
+  const celebs = await getTrendingPeople();
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Popular Celebrities, Actors & Directors',
+    url: 'https://popcornmovieshub.vercel.app/celebs',
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: celebs.slice(0, 20).map((c, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        url: `https://popcornmovieshub.vercel.app/person/${toPersonSlug(c.name, c.id)}`,
+        name: c.name,
+      })),
+    },
+  };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 space-y-12">
-      <div className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-          Celebrities, Actors &amp; Directors
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:py-10 pb-16 space-y-10">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      <div className="space-y-2 border-b border-white/10 pb-6">
+        <span className="inline-block rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-black">
+          Celebrity Directory
+        </span>
+        <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          Popular Actors, Actresses &amp; Directors
         </h1>
-        <p className="text-xs sm:text-sm text-zinc-400">
-          Click any star to view their full biography, social media, awards, and complete filmography.
+        <p className="text-xs sm:text-sm text-zinc-400 max-w-2xl">
+          Explore verified biographies, upcoming releases, and complete movie and web series filmographies.
         </p>
       </div>
 
-      {/* Born Today & Star Spotlight */}
-      <section id="born-today" className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
-            Star Spotlight &amp; Birthdays
-          </h2>
-          <span className="text-xs text-zinc-400">
-            {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}
-          </span>
-        </div>
+      {/* Born Today Section */}
+      <BornTodaySection />
 
-        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-5">
-          {bornSpotlight.map((person) => {
-            const knownFor = (person.known_for || [])
-              .map((k) => k.title || k.name)
-              .filter(Boolean)
-              .slice(0, 2)
-              .join(', ');
-
-            return (
-              <Link
-                key={person.id}
-                href={`/person/${toPersonSlug(person.name, person.id)}`}
-                className="group flex flex-col items-center text-center rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-4 hover:border-amber-400/60 transition-all"
-              >
-                <div className="h-28 w-28 sm:h-32 sm:w-32 overflow-hidden rounded-full border-2 border-zinc-700 group-hover:border-amber-400 transition-colors bg-zinc-800">
-                  {person.profile_path ? (
-                    <img
-                      src={`https://image.tmdb.org/t/p/w300${person.profile_path}`}
-                      alt={person.name}
-                      loading="lazy"
-                      className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-zinc-500">
-                      {person.name?.[0] || '?'}
-                    </div>
-                  )}
-                </div>
-                <h3 className="mt-3 text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
-                  {person.name}
-                </h3>
-                <p className="text-[11px] text-amber-400/90 font-medium">
-                  {person.known_for_department || 'Acting'}
-                </p>
-                {knownFor && (
-                  <p className="mt-1 text-[11px] text-zinc-400 line-clamp-1">{knownFor}</p>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Trending People */}
-      <section id="trending" className="space-y-4">
-        <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
-          Most Popular &amp; Trending People
+      {/* Trending Celebrities Grid */}
+      <section className="space-y-4">
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
+          Trending Celebrities
         </h2>
 
-        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {trendingList.map((person, idx) => (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+          {celebs.map((person) => (
             <Link
               key={person.id}
               href={`/person/${toPersonSlug(person.name, person.id)}`}
-              className="group flex flex-col items-center text-center rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5 hover:border-amber-400/60 transition-all"
+              className="group overflow-hidden rounded-xl border border-white/10 bg-zinc-900/65 hover:border-amber-400/60 transition-all"
             >
-              <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-zinc-700 group-hover:border-amber-400 bg-zinc-800">
-                {person.profile_path ? (
+              <div className="aspect-[2/3] overflow-hidden bg-zinc-800">
+                {person.profilePath ? (
                   <img
-                    src={`https://image.tmdb.org/t/p/w300${person.profile_path}`}
+                    src={`https://image.tmdb.org/t/p/w500${person.profilePath}`}
                     alt={person.name}
                     loading="lazy"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-xl font-bold text-zinc-500">
+                  <div className="flex h-full w-full items-center justify-center text-3xl font-black text-zinc-500">
                     {person.name?.[0] || '?'}
                   </div>
                 )}
               </div>
-              <span className="mt-2 rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] font-bold text-amber-400">
-                Rank #{idx + 1}
-              </span>
-              <h3 className="mt-1.5 text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
-                {person.name}
-              </h3>
+              <div className="p-3 space-y-1">
+                <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
+                  {person.name}
+                </h3>
+                <p className="text-[11px] font-medium text-amber-400/90">{person.department}</p>
+                {person.knownFor && (
+                  <p className="text-[11px] text-zinc-400 line-clamp-1">{person.knownFor}</p>
+                )}
+              </div>
             </Link>
           ))}
         </div>

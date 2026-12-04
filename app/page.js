@@ -5,6 +5,8 @@ import { getSupabaseServer } from '../lib/supabaseServer';
 import MediaCard from '../components/MediaCard';
 import HeroSlider from '../components/HeroSlider';
 
+export const revalidate = 3600;
+
 export const metadata = {
   title: 'PopcornMoviesHub — IMDb Ratings, Official Trailers, Box Office & OTT Guide',
   description:

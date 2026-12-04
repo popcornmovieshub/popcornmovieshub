@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabaseClient } from '../lib/supabaseClient';
 
+const STORAGE_KEY = 'pmh_watchlist_v1';
+
 function resolvePoster(raw) {
   if (!raw) return null;
   if (raw.startsWith('http')) return raw;
@@ -12,23 +14,211 @@ function resolvePoster(raw) {
 
 function normalizeStatus(rawStatus) {
   const s = String(rawStatus || '').toLowerCase().trim();
-  if (s === 'watched' || s === 'completed') return 'watched';
+  if (s === 'watched' || s === 'completed' || s === 'seen') return 'watched';
   return 'watchlist';
+}
+
+function readAllLocalEntries() {
+  if (typeof window === 'undefined') return [];
+  const results = [];
+
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (!key || key.startsWith('sb-')) continue;
+
+      const lowerKey = key.toLowerCase();
+      if (
+        key !== STORAGE_KEY &&
+        !lowerKey.includes('watchlist') &&
+        !lowerKey.includes('watched') &&
+        !lowerKey.includes('saved')
+      ) {
+        continue;
+      }
+
+      const rawVal = window.localStorage.getItem(key);
+      if (!rawVal) continue;
+
+      let parsed;
+      try {
+        parsed = JSON.parse(rawVal);
+      } catch {
+        continue;
+      }
+
+      const defaultStatus =
+        lowerKey.includes('watched') && !lowerKey.includes('watchlist')
+          ? 'watched'
+          : 'watchlist';
+
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (!item) continue;
+          if (typeof item === 'string' || typeof item === 'number') {
+            const valStr = String(item);
+            results.push({
+              source: 'local',
+              storageKey: key,
+              lookupKey: valStr,
+              id: !isNaN(Number(valStr)) ? valStr : null,
+              slug: isNaN(Number(valStr)) ? valStr : null,
+              status: defaultStatus,
+              fallbackMedia: null,
+            });
+          } else if (typeof item === 'object') {
+            const lookup =
+              item.slug || item.media_slug || item.id || item.media_id || item.tmdb_id;
+            if (!lookup) continue;
+            results.push({
+              source: 'local',
+              storageKey: key,
+              lookupKey: String(lookup),
+              id: item.id || item.media_id || null,
+              tmdbId: item.tmdb_id || item.tmdbId || null,
+              slug: item.slug || item.media_slug || null,
+              status: normalizeStatus(item.status || defaultStatus),
+              fallbackMedia: item.title ? item : null,
+            });
+          }
+        }
+      } else if (parsed && typeof parsed === 'object') {
+        for (const [entryKey, val] of Object.entries(parsed)) {
+          if (!val) continue;
+          if (typeof val === 'string') {
+            results.push({
+              source: 'local',
+              storageKey: key,
+              lookupKey: entryKey,
+              id: !isNaN(Number(entryKey)) ? entryKey : null,
+              slug: isNaN(Number(entryKey)) ? entryKey : null,
+              status: normalizeStatus(val),
+              fallbackMedia: null,
+            });
+          } else if (typeof val === 'object') {
+            results.push({
+              source: 'local',
+              storageKey: key,
+              lookupKey: String(val.slug || val.id || entryKey),
+              id: val.id || val.media_id || (!isNaN(Number(entryKey)) ? entryKey : null),
+              tmdbId: val.tmdb_id || val.tmdbId || null,
+              slug: val.slug || val.media_slug || (isNaN(Number(entryKey)) ? entryKey : null),
+              status: normalizeStatus(val.status || defaultStatus),
+              fallbackMedia: val.title ? val : null,
+            });
+          }
+        }
+      }
+    }
+  } catch {}
+
+  return results;
+}
+
+function updateLocalStorageEntry(media, nextStatusOrDelete) {
+  if (typeof window === 'undefined' || !media) return;
+
+  const targetSlug = String(media.slug || '');
+  const targetId = String(media.id || '');
+  const targetTmdb = String(media.tmdb_id || '');
+
+  try {
+    // 1. Update primary pmh_watchlist_v1 map
+    const rawPrimary = window.localStorage.getItem(STORAGE_KEY);
+    const primaryObj = rawPrimary ? JSON.parse(rawPrimary) : {};
+    const key = targetSlug || targetId;
+
+    if (key) {
+      if (nextStatusOrDelete === 'DELETE') {
+        delete primaryObj[key];
+      } else {
+        primaryObj[key] = {
+          id: media.id || null,
+          tmdb_id: media.tmdb_id || null,
+          slug: media.slug || '',
+          title: media.title || '',
+          poster_path: media.poster_path || media.poster_url || null,
+          media_type: media.media_type || 'movie',
+          release_year: media.release_year || '',
+          imdb_rating: media.imdb_rating || null,
+          status: nextStatusOrDelete,
+          updated_at: new Date().toISOString(),
+        };
+      }
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(primaryObj));
+    }
+
+    // 2. Also sync any legacy watchlist/watched localStorage keys
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || k === STORAGE_KEY || k.startsWith('sb-')) continue;
+      const lk = k.toLowerCase();
+      if (!lk.includes('watchlist') && !lk.includes('watched') && !lk.includes('saved')) continue;
+
+      const raw = window.localStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+
+      const matchesItem = (x) => {
+        if (!x) return false;
+        if (typeof x === 'string' || typeof x === 'number') {
+          const s = String(x);
+          return s === targetSlug || s === targetId || (targetTmdb && s === targetTmdb);
+        }
+        if (typeof x === 'object') {
+          return (
+            (targetSlug && String(x.slug || x.media_slug) === targetSlug) ||
+            (targetId && String(x.id || x.media_id) === targetId) ||
+            (targetTmdb && String(x.tmdb_id || x.tmdbId) === targetTmdb)
+          );
+        }
+        return false;
+      };
+
+      if (Array.isArray(parsed)) {
+        if (nextStatusOrDelete === 'DELETE') {
+          window.localStorage.setItem(k, JSON.stringify(parsed.filter((x) => !matchesItem(x))));
+        } else {
+          const updatedArr = parsed.map((x) =>
+            matchesItem(x) && typeof x === 'object' ? { ...x, status: nextStatusOrDelete } : x
+          );
+          window.localStorage.setItem(k, JSON.stringify(updatedArr));
+        }
+      } else if (parsed && typeof parsed === 'object') {
+        for (const entryKey of Object.keys(parsed)) {
+          if (
+            entryKey === targetSlug ||
+            entryKey === targetId ||
+            (targetTmdb && entryKey === targetTmdb) ||
+            matchesItem(parsed[entryKey])
+          ) {
+            if (nextStatusOrDelete === 'DELETE') {
+              delete parsed[entryKey];
+            } else if (typeof parsed[entryKey] === 'object') {
+              parsed[entryKey].status = nextStatusOrDelete;
+            } else {
+              parsed[entryKey] = nextStatusOrDelete;
+            }
+          }
+        }
+        window.localStorage.setItem(k, JSON.stringify(parsed));
+      }
+    }
+  } catch {}
 }
 
 export default function WatchlistClient() {
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [tableName, setTableName] = useState('watchlist');
   const [entries, setEntries] = useState([]);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'watchlist' | 'watched'
-  const [busyId, setBusyId] = useState(null);
+  const [busyKey, setBusyKey] = useState(null);
 
   useEffect(() => {
     let active = true;
 
-    async function loadUserWatchlist() {
+    async function loadLibrary() {
       const { data: authData } = await supabaseClient.auth.getUser();
       const currentUser = authData?.user || null;
 
@@ -36,106 +226,153 @@ export default function WatchlistClient() {
       setUser(currentUser);
       setAuthChecked(true);
 
-      if (!currentUser) {
-        setLoading(false);
-        return;
+      const localEntries = readAllLocalEntries();
+      const remoteEntries = [];
+
+      if (currentUser) {
+        const candidateTables = ['watchlist', 'user_watchlist', 'watchlists', 'user_media'];
+        const responses = await Promise.all(
+          candidateTables.map((tbl) =>
+            supabaseClient
+              .from(tbl)
+              .select('*')
+              .eq('user_id', currentUser.id)
+              .order('created_at', { ascending: false })
+              .then((res) => ({ table: tbl, data: res.data || [], error: res.error }))
+              .catch(() => ({ table: tbl, data: [], error: true }))
+          )
+        );
+
+        for (const res of responses) {
+          if (res.error || !Array.isArray(res.data)) continue;
+          for (const row of res.data) {
+            remoteEntries.push({
+              source: 'supabase',
+              tableName: res.table,
+              rowId: row.id,
+              id: row.media_id || row.media_item_id || row.item_id || null,
+              tmdbId: row.tmdb_id || null,
+              slug: row.slug || row.media_slug || null,
+              status: normalizeStatus(row.status || row.list_type),
+              fallbackMedia: row.title ? row : null,
+            });
+          }
+        }
       }
 
-      // Try primary 'watchlist' table first, fallback to 'user_watchlist' if needed
-      let activeTable = 'watchlist';
-      let { data: rows, error } = await supabaseClient
-        .from('watchlist')
-        .select('*')
-        .eq('user_id', currentUser.id)
-        .order('created_at', { ascending: false });
+      const allRawEntries = [...remoteEntries, ...localEntries];
 
-      if (error) {
-        const fallback = await supabaseClient
-          .from('user_watchlist')
-          .select('*')
-          .eq('user_id', currentUser.id)
-          .order('created_at', { ascending: false });
-        rows = fallback.data || [];
-        activeTable = 'user_watchlist';
-      }
-
-      if (!active) return;
-      setTableName(activeTable);
-
-      const savedRows = Array.isArray(rows) ? rows : [];
-      if (savedRows.length === 0) {
+      if (allRawEntries.length === 0) {
+        if (!active) return;
         setEntries([]);
         setLoading(false);
         return;
       }
 
-      // Collect media IDs or slugs to fetch full metadata from media_items
-      const mediaIds = Array.from(
+      // Collect all possible identifiers to fetch full media_items metadata
+      const idsToFetch = Array.from(
+        new Set(allRawEntries.map((e) => e.id).filter(Boolean))
+      );
+      const tmdbIdsToFetch = Array.from(
         new Set(
-          savedRows
-            .map((r) => r.media_id || r.media_item_id || r.item_id)
-            .filter(Boolean)
+          allRawEntries
+            .map((e) => Number(e.tmdbId || e.id))
+            .filter((n) => Number.isFinite(n) && n > 0)
         )
       );
-      const mediaSlugs = Array.from(
-        new Set(savedRows.map((r) => r.slug || r.media_slug).filter(Boolean))
+      const slugsToFetch = Array.from(
+        new Set(allRawEntries.map((e) => e.slug).filter(Boolean))
       );
 
-      let mediaRows = [];
-      if (mediaIds.length > 0) {
-        const { data: byId } = await supabaseClient
-          .from('media_items')
-          .select('*')
-          .in('id', mediaIds);
-        mediaRows = byId || [];
-      } else if (mediaSlugs.length > 0) {
-        const { data: bySlug } = await supabaseClient
-          .from('media_items')
-          .select('*')
-          .in('slug', mediaSlugs);
-        mediaRows = bySlug || [];
+      const [byIdRes, byTmdbRes, bySlugRes] = await Promise.all([
+        idsToFetch.length > 0
+          ? supabaseClient
+              .from('media_items')
+              .select('*')
+              .in('id', idsToFetch)
+              .then((r) => r.data || [])
+              .catch(() => [])
+          : Promise.resolve([]),
+        tmdbIdsToFetch.length > 0
+          ? supabaseClient
+              .from('media_items')
+              .select('*')
+              .in('tmdb_id', tmdbIdsToFetch)
+              .then((r) => r.data || [])
+              .catch(() => [])
+          : Promise.resolve([]),
+        slugsToFetch.length > 0
+          ? supabaseClient
+              .from('media_items')
+              .select('*')
+              .in('slug', slugsToFetch)
+              .then((r) => r.data || [])
+              .catch(() => [])
+          : Promise.resolve([]),
+      ]);
+
+      const allMedia = [...byIdRes, ...byTmdbRes, ...bySlugRes];
+      const byIdMap = new Map(allMedia.map((m) => [String(m.id), m]));
+      const byTmdbMap = new Map(
+        allMedia.filter((m) => m.tmdb_id).map((m) => [String(m.tmdb_id), m])
+      );
+      const bySlugMap = new Map(
+        allMedia.filter((m) => m.slug).map((m) => [String(m.slug), m])
+      );
+
+      const dedupedMap = new Map();
+
+      for (const raw of allRawEntries) {
+        const matchedMedia =
+          (raw.slug && bySlugMap.get(String(raw.slug))) ||
+          (raw.id && byIdMap.get(String(raw.id))) ||
+          (raw.tmdbId && byTmdbMap.get(String(raw.tmdbId))) ||
+          (raw.id && byTmdbMap.get(String(raw.id))) ||
+          raw.fallbackMedia ||
+          null;
+
+        if (!matchedMedia || !matchedMedia.title) continue;
+
+        const uniqueKey = String(matchedMedia.slug || matchedMedia.id || raw.lookupKey);
+        const normalizedMedia = {
+          ...matchedMedia,
+          slug: matchedMedia.slug || raw.slug || '',
+          release_year:
+            matchedMedia.release_year ||
+            (matchedMedia.release_date ? String(matchedMedia.release_date).slice(0, 4) : ''),
+          imdb_rating:
+            matchedMedia.imdb_rating ||
+            matchedMedia.tmdb_rating ||
+            matchedMedia.vote_average ||
+            matchedMedia.rating ||
+            null,
+        };
+
+        if (!dedupedMap.has(uniqueKey)) {
+          dedupedMap.set(uniqueKey, {
+            uniqueKey,
+            status: raw.status,
+            remoteRefs:
+              raw.source === 'supabase' && raw.rowId
+                ? [{ tableName: raw.tableName, rowId: raw.rowId }]
+                : [],
+            media: normalizedMedia,
+          });
+        } else {
+          const existing = dedupedMap.get(uniqueKey);
+          if (raw.source === 'supabase' && raw.rowId) {
+            existing.remoteRefs.push({ tableName: raw.tableName, rowId: raw.rowId });
+            existing.status = raw.status;
+          }
+        }
       }
 
-      const mediaById = new Map(mediaRows.map((m) => [String(m.id), m]));
-      const mediaBySlug = new Map(mediaRows.map((m) => [String(m.slug), m]));
-
-      const merged = savedRows
-        .map((row) => {
-          const mId = row.media_id || row.media_item_id || row.item_id;
-          const mSlug = row.slug || row.media_slug;
-          const media =
-            (mId && mediaById.get(String(mId))) ||
-            (mSlug && mediaBySlug.get(String(mSlug))) ||
-            null;
-
-          if (!media) return null;
-
-          return {
-            rowId: row.id,
-            status: normalizeStatus(row.status || row.list_type),
-            createdAt: row.created_at,
-            media: {
-              ...media,
-              release_year:
-                media.release_year ||
-                (media.release_date ? String(media.release_date).slice(0, 4) : ''),
-              imdb_rating:
-                media.imdb_rating ||
-                media.tmdb_rating ||
-                media.vote_average ||
-                media.rating ||
-                null,
-            },
-          };
-        })
-        .filter(Boolean);
-
       if (!active) return;
-      setEntries(merged);
+      setEntries(Array.from(dedupedMap.values()));
       setLoading(false);
     }
 
-    loadUserWatchlist();
+    loadLibrary();
 
     return () => {
       active = false;
@@ -144,73 +381,50 @@ export default function WatchlistClient() {
 
   async function handleToggleStatus(entry) {
     const nextStatus = entry.status === 'watched' ? 'watchlist' : 'watched';
-    setBusyId(entry.rowId);
+    setBusyKey(entry.uniqueKey);
 
-    const { error } = await supabaseClient
-      .from(tableName)
-      .update({ status: nextStatus })
-      .eq('id', entry.rowId);
+    updateLocalStorageEntry(entry.media, nextStatus);
 
-    if (!error) {
-      setEntries((prev) =>
-        prev.map((item) =>
-          item.rowId === entry.rowId ? { ...item, status: nextStatus } : item
+    if (entry.remoteRefs.length > 0) {
+      await Promise.all(
+        entry.remoteRefs.map((ref) =>
+          supabaseClient
+            .from(ref.tableName)
+            .update({ status: nextStatus })
+            .eq('id', ref.rowId)
         )
       );
     }
-    setBusyId(null);
+
+    setEntries((prev) =>
+      prev.map((item) =>
+        item.uniqueKey === entry.uniqueKey ? { ...item, status: nextStatus } : item
+      )
+    );
+    setBusyKey(null);
   }
 
-  async function handleRemove(rowId) {
-    setBusyId(rowId);
+  async function handleRemove(entry) {
+    setBusyKey(entry.uniqueKey);
 
-    const { error } = await supabaseClient
-      .from(tableName)
-      .delete()
-      .eq('id', rowId);
+    updateLocalStorageEntry(entry.media, 'DELETE');
 
-    if (!error) {
-      setEntries((prev) => prev.filter((item) => item.rowId !== rowId));
+    if (entry.remoteRefs.length > 0) {
+      await Promise.all(
+        entry.remoteRefs.map((ref) =>
+          supabaseClient.from(ref.tableName).delete().eq('id', ref.rowId)
+        )
+      );
     }
-    setBusyId(null);
+
+    setEntries((prev) => prev.filter((item) => item.uniqueKey !== entry.uniqueKey));
+    setBusyKey(null);
   }
 
   if (!authChecked || loading) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-16 text-center text-sm text-zinc-400">
         Loading your watchlist...
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-16">
-        <div className="rounded-2xl border border-white/10 bg-zinc-900/70 p-8 sm:p-10 text-center space-y-4">
-          <span className="inline-block rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-black">
-            Personal Watchlist
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-white">
-            Sign in to track Movies &amp; Web Series
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
-            Save upcoming 2026 releases to your watchlist, mark titles as watched, and access your list from any device.
-          </p>
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <Link
-              href="/login"
-              className="rounded-xl bg-amber-400 px-6 py-2.5 text-xs sm:text-sm font-extrabold text-black hover:bg-amber-300"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/movies"
-              className="rounded-xl border border-white/15 bg-zinc-950 px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:border-amber-400"
-            >
-              Browse Movies
-            </Link>
-          </div>
-        </div>
       </div>
     );
   }
@@ -238,7 +452,7 @@ export default function WatchlistClient() {
               Watchlist &amp; Watched History
             </h1>
             <p className="text-xs text-zinc-400">
-              Signed in as {user.email}
+              {user ? `Signed in as ${user.email}` : 'Saved on this browser — sign in to sync across devices'}
             </p>
           </div>
 
@@ -331,14 +545,15 @@ export default function WatchlistClient() {
             const item = entry.media;
             const poster = resolvePoster(item.poster_url || item.poster_path);
             const isWatched = entry.status === 'watched';
-            const isDisabled = busyId === entry.rowId;
+            const isDisabled = busyKey === entry.uniqueKey;
+            const href = item.slug ? `/title/${item.slug}` : `/search?q=${encodeURIComponent(item.title)}`;
 
             return (
               <div
-                key={entry.rowId}
+                key={entry.uniqueKey}
                 className="group overflow-hidden rounded-xl border border-white/10 bg-zinc-900/70 flex flex-col justify-between"
               >
-                <Link href={`/title/${item.slug}`} className="block">
+                <Link href={href} className="block">
                   <div className="relative aspect-[2/3] overflow-hidden bg-zinc-800">
                     {poster ? (
                       <img
@@ -400,7 +615,7 @@ export default function WatchlistClient() {
                   <button
                     type="button"
                     disabled={isDisabled}
-                    onClick={() => handleRemove(entry.rowId)}
+                    onClick={() => handleRemove(entry)}
                     aria-label="Remove from list"
                     title="Remove"
                     className="rounded-lg border border-white/15 bg-zinc-950 p-1.5 text-zinc-400 hover:border-rose-500/50 hover:text-rose-400 disabled:opacity-50 transition-colors"

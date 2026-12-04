@@ -5,6 +5,22 @@ export const revalidate = 3600;
 
 const REALITY_KEYWORDS = ['reality', 'talk', 'news', 'game show', 'soap'];
 
+function isSeriesOrTvRow(item) {
+  const t = String(item?.media_type || '').toLowerCase().trim();
+  const hasSeasons =
+    Number(item?.seasons_count || 0) > 0 ||
+    (Array.isArray(item?.seasons_data) && item.seasons_data.length > 0);
+  return (
+    hasSeasons ||
+    t === 'tv' ||
+    t === 'series' ||
+    t === 'web_series' ||
+    t === 'web series' ||
+    t === 'tv_series' ||
+    t === 'show'
+  );
+}
+
 function isRealityOrTalkShow(genresRaw) {
   const list = Array.isArray(genresRaw)
     ? genresRaw.map((g) => (typeof g === 'string' ? g : g?.name || ''))
@@ -28,14 +44,19 @@ export default async function WebSeriesPage({ searchParams }) {
 
   const { data: rows } = await supabase
     .from('media_items')
-    .select(
-      'id, title, slug, poster_url, poster_path, release_year, release_date, imdb_rating, tmdb_rating, genres, original_language, media_type, popularity, revenue'
-    )
-    .in('media_type', ['tv', 'series'])
+    .select('*')
     .order('popularity', { ascending: false, nullsFirst: false })
-    .limit(600);
+    .limit(1000);
 
-  const scriptedSeriesOnly = (rows || []).filter((item) => !isRealityOrTalkShow(item.genres));
+  const scriptedSeriesOnly = (rows || [])
+    .filter((item) => isSeriesOrTvRow(item) && !isRealityOrTalkShow(item.genres))
+    .map((item) => ({
+      ...item,
+      release_year:
+        item.release_year ||
+        (item.release_date ? Number(String(item.release_date).slice(0, 4)) : null),
+      imdb_rating: item.imdb_rating || item.tmdb_rating || item.vote_average || item.rating || null,
+    }));
 
   return (
     <CatalogHub

@@ -1,165 +1,105 @@
-'use client';
-
-import { useState } from 'react';
 import Link from 'next/link';
 
+const YEARS = ['2026', '2025', '2024', '2023', '2022', '2021'];
+const GENRES = [
+  { slug: 'action', label: 'Action' },
+  { slug: 'thriller', label: 'Thriller' },
+  { slug: 'comedy', label: 'Comedy' },
+  { slug: 'drama', label: 'Drama' },
+  { slug: 'horror', label: 'Horror' },
+  { slug: 'sci-fi', label: 'Sci-Fi' },
+  { slug: 'romance', label: 'Romance' },
+  { slug: 'crime', label: 'Crime' },
+];
+
 export default function Footer() {
-  const [email, setEmail] = useState('');
-  const [status, setStatus] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubscribe(e) {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setSubmitting(true);
-    setStatus('');
-
-    try {
-      const res = await fetch('/api/newsletter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus(data.error || 'Could not subscribe.');
-      } else {
-        setStatus(data.message || 'Subscribed successfully!');
-        setEmail('');
-      }
-    } catch {
-      setStatus('Network error. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   return (
-    <footer className="mt-16 border-t border-zinc-800 bg-zinc-950 text-zinc-300">
-      <div className="mx-auto max-w-7xl px-4 py-12 space-y-12">
-        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-zinc-900 via-zinc-900 to-amber-950/20 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-1.5 max-w-xl">
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white">
-              Stay in the know
-            </h2>
-            <p className="text-xs sm:text-sm text-zinc-400">
-              Get weekly OTT streaming picks, box office winners, and must-watch movie recommendations straight to your inbox.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubscribe} className="w-full max-w-md space-y-2">
-            <div className="flex gap-2">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={submitting}
-                className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-extrabold text-black hover:bg-amber-300 transition-colors disabled:opacity-50"
-              >
-                {submitting ? '...' : 'Subscribe'}
-              </button>
-            </div>
-            {status && <p className="text-xs text-amber-400">{status}</p>}
-          </form>
-        </div>
-
-        <div className="space-y-8">
-          <div>
-            <Link
-              href="/"
-              className="inline-block rounded-lg bg-amber-400 px-3 py-1 text-base font-black text-black"
-            >
+    <footer className="border-t border-white/10 bg-zinc-950 text-zinc-400">
+      <div className="mx-auto max-w-7xl px-4 py-12 space-y-10">
+        <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5">
+          {/* Brand */}
+          <div className="col-span-2 sm:col-span-3 lg:col-span-1 space-y-3">
+            <Link href="/" className="inline-block rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-black text-black">
               PopcornMoviesHub
             </Link>
-            <p className="mt-2.5 max-w-md text-xs sm:text-sm text-zinc-400">
-              Discover verified ratings, box office collections, official trailers, OTT streaming availability, and complete celebrity filmographies across Bollywood, South Indian, and Hollywood cinema.
+            <p className="text-xs leading-relaxed text-zinc-400">
+              Your complete entertainment guide for Bollywood, Hollywood, and South Indian movies, web series, verified ratings, episode lists, and OTT streaming updates.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5 text-xs sm:text-sm">
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Explore
-              </h3>
-              <ul className="space-y-2">
-                <li><Link href="/" className="hover:text-amber-400">Home</Link></li>
-                <li><Link href="/movies" className="hover:text-amber-400">Movies</Link></li>
-                <li><Link href="/series" className="hover:text-amber-400">Web Series</Link></li>
-                <li><Link href="/indian-hits" className="hover:text-amber-400">Indian Hits</Link></li>
-                <li><Link href="/celebs" className="hover:text-amber-400">Celebs &amp; Born Today</Link></li>
-                <li><Link href="/awards" className="hover:text-amber-400">Awards &amp; Oscars</Link></li>
-                <li><Link href="/articles" className="hover:text-amber-400">Trending News</Link></li>
-              </ul>
-            </div>
+          {/* Industries */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+              Industries
+            </h3>
+            <ul className="space-y-2 text-xs">
+              <li><Link href="/bollywood-movies" className="hover:text-amber-400">Bollywood Movies</Link></li>
+              <li><Link href="/bollywood-series" className="hover:text-amber-400">Bollywood Web Series</Link></li>
+              <li><Link href="/hollywood-movies" className="hover:text-amber-400">Hollywood Movies</Link></li>
+              <li><Link href="/hollywood-series" className="hover:text-amber-400">Hollywood Web Series</Link></li>
+              <li><Link href="/south-movies" className="hover:text-amber-400">South Indian Cinema</Link></li>
+            </ul>
+          </div>
 
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                By Genre
-              </h3>
-              <ul className="space-y-2">
-                <li><Link href="/browse?genre=Action" className="hover:text-amber-400">Action</Link></li>
-                <li><Link href="/browse?genre=Drama" className="hover:text-amber-400">Drama</Link></li>
-                <li><Link href="/browse?genre=Comedy" className="hover:text-amber-400">Comedy</Link></li>
-                <li><Link href="/browse?genre=Thriller" className="hover:text-amber-400">Thriller</Link></li>
-                <li><Link href="/browse?genre=Romance" className="hover:text-amber-400">Romance</Link></li>
-                <li><Link href="/browse?genre=Horror" className="hover:text-amber-400">Horror</Link></li>
-                <li><Link href="/browse?genre=Crime" className="hover:text-amber-400">Crime &amp; Mystery</Link></li>
-              </ul>
-            </div>
+          {/* Explore & Awards */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+              Explore
+            </h3>
+            <ul className="space-y-2 text-xs">
+              <li><Link href="/browse" className="hover:text-amber-400">Browse All</Link></li>
+              <li><Link href="/upcoming" className="hover:text-amber-400">Upcoming Releases</Link></li>
+              <li><Link href="/tv-shows" className="hover:text-amber-400">TV & Reality Shows</Link></li>
+              <li><Link href="/celebs" className="hover:text-amber-400">Celebrities</Link></li>
+              <li><Link href="/awards" className="hover:text-amber-400">2026 Awards Winners</Link></li>
+            </ul>
+          </div>
 
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                By Industry
-              </h3>
-              <ul className="space-y-2">
-                <li><Link href="/indian-hits?lang=hi" className="hover:text-amber-400">Bollywood Movies</Link></li>
-                <li><Link href="/indian-hits?lang=te" className="hover:text-amber-400">Telugu Cinema</Link></li>
-                <li><Link href="/indian-hits?lang=ta" className="hover:text-amber-400">Tamil Cinema</Link></li>
-                <li><Link href="/indian-hits?lang=south" className="hover:text-amber-400">Malayalam &amp; Kannada</Link></li>
-                <li><Link href="/movies?filter=popular" className="hover:text-amber-400">Hollywood Hits</Link></li>
-                <li><Link href="/watch" className="hover:text-amber-400">OTT Streaming Guide</Link></li>
-              </ul>
-            </div>
+          {/* By Year (Separate Pages) */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+              By Year
+            </h3>
+            <ul className="space-y-2 text-xs">
+              {YEARS.map((yr) => (
+                <li key={yr}>
+                  <Link href={`/year/${yr}`} className="hover:text-amber-400">
+                    {yr} Releases
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
 
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                By Year
-              </h3>
-              <ul className="space-y-2">
-                <li><Link href="/browse?year=2027" className="hover:text-amber-400">2027 Upcoming</Link></li>
-                <li><Link href="/browse?year=2026" className="hover:text-amber-400">2026 Releases</Link></li>
-                <li><Link href="/browse?year=2025" className="hover:text-amber-400">2025 Releases</Link></li>
-                <li><Link href="/browse?year=2024" className="hover:text-amber-400">2024 Releases</Link></li>
-                <li><Link href="/browse?year=2023" className="hover:text-amber-400">2023 Releases</Link></li>
-              </ul>
-            </div>
-
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Legal &amp; Info
-              </h3>
-              <ul className="space-y-2">
-                <li><Link href="/about" className="hover:text-amber-400">About Us</Link></li>
-                <li><Link href="/privacy-policy" className="hover:text-amber-400">Privacy Policy</Link></li>
-                <li><Link href="/terms" className="hover:text-amber-400">Terms &amp; Conditions</Link></li>
-                <li><Link href="/dmca" className="hover:text-amber-400">Copyright / DMCA Policy</Link></li>
-                <li><Link href="/contact" className="hover:text-amber-400">Contact Us</Link></li>
-              </ul>
-            </div>
+          {/* By Genre (Separate Pages) */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+              By Genre
+            </h3>
+            <ul className="space-y-2 text-xs">
+              {GENRES.map((g) => (
+                <li key={g.slug}>
+                  <Link href={`/genre/${g.slug}`} className="hover:text-amber-400">
+                    {g.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 
-        <div className="border-t border-zinc-800/80 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
-          <p>© {new Date().getFullYear()} PopcornMoviesHub. All rights reserved.</p>
-          <p className="text-center sm:text-right">
-            This product uses the TMDB API but is not endorsed or certified by TMDB.
+        {/* Bottom Policy & Copyright Bar */}
+        <div className="flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs sm:flex-row">
+          <p className="text-zinc-500">
+            © {new Date().getFullYear()} PopcornMoviesHub. Metadata powered by TMDB & OMDb.
           </p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/about" className="hover:text-white">About</Link>
+            <Link href="/privacy" className="hover:text-white">Privacy Policy</Link>
+            <Link href="/terms" className="hover:text-white">Terms</Link>
+            <Link href="/disclaimer" className="hover:text-white">Disclaimer</Link>
+            <Link href="/contact" className="hover:text-white">Contact</Link>
+          </div>
         </div>
       </div>
     </footer>

@@ -5,26 +5,11 @@ import Link from 'next/link';
 
 const PAGE_SIZE = 30;
 
-const QUICK_PRESETS = [
-  { id: 'all', label: 'All Hub' },
-  { id: 'bolly_movies', label: 'Bollywood Movies' },
-  { id: 'bolly_series', label: 'Bollywood Series' },
-  { id: 'holly_movies', label: 'Hollywood Movies' },
-  { id: 'holly_series', label: 'Hollywood Series' },
-  { id: 'south', label: 'South Indian' },
-  { id: 'animated', label: 'Animated' },
-  { id: 'comedy', label: 'Comedy' },
-  { id: 'horror', label: 'Horror' },
-  { id: 'y2026', label: '2026 Releases' },
-  { id: 'upcoming', label: 'Upcoming' },
-  { id: 'tv_shows', label: 'TV Shows' },
-];
-
 const INDUSTRIES = [
-  { code: 'all', label: 'All Industries' },
+  { code: 'all', label: 'All' },
   { code: 'bollywood', label: 'Bollywood' },
   { code: 'hollywood', label: 'Hollywood' },
-  { code: 'south', label: 'South Indian' },
+  { code: 'south', label: 'South' },
 ];
 
 const SOUTH_LANGS = [
@@ -36,16 +21,15 @@ const SOUTH_LANGS = [
 ];
 
 const FORMATS = [
-  { code: 'scripted', label: 'Movies & Web Series' },
+  { code: 'scripted', label: 'All' },
   { code: 'movie', label: 'Movies' },
   { code: 'series', label: 'Web Series' },
   { code: 'animated', label: 'Animated' },
   { code: 'tv_show', label: 'TV Shows' },
-  { code: 'all', label: 'Everything' },
 ];
 
-const FEATURED_GENRES = [
-  'All',
+const GENRE_STRIP = [
+  'All Genres',
   'Action',
   'Comedy',
   'Horror',
@@ -69,7 +53,7 @@ function resolvePoster(item) {
 }
 
 function formatShortDate(isoDate) {
-  if (!isoDate) return 'Coming Soon';
+  if (!isoDate) return 'Soon';
   const d = new Date(`${String(isoDate).slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return isoDate;
   return new Intl.DateTimeFormat('en-IN', {
@@ -80,7 +64,7 @@ function formatShortDate(isoDate) {
   }).format(d);
 }
 
-function getIndustryBadge(item) {
+function getIndustryTag(item) {
   if (item.industry === 'bollywood') return 'Bollywood';
   if (item.industry === 'hollywood') return 'Hollywood';
   if (item.industry === 'south') {
@@ -96,8 +80,8 @@ function getTypeLabel(mediaType) {
   return 'Movie';
 }
 
-function matchesGenreSelection(itemGenres = [], targetGenre = 'All') {
-  if (!targetGenre || targetGenre === 'All') return true;
+function matchesGenreSelection(itemGenres = [], targetGenre = 'All Genres') {
+  if (!targetGenre || targetGenre === 'All Genres') return true;
   const target = targetGenre.toLowerCase();
   const lowerList = itemGenres.map((g) => g.toLowerCase());
   if (target === 'sci-fi') {
@@ -108,17 +92,16 @@ function matchesGenreSelection(itemGenres = [], targetGenre = 'All') {
   return lowerList.includes(target);
 }
 
-export default function BrowseHubClient({ items = [] }) {
-  const [activePreset, setActivePreset] = useState('all');
-  const [searchText, setSearchText] = useState('');
-  const [industry, setIndustry] = useState('all');
+export default function BrowseHubClient({ items = [], initialParams = {} }) {
+  const [searchText, setSearchText] = useState(String(initialParams?.q || ''));
+  const [industry, setIndustry] = useState(String(initialParams?.industry || 'all'));
   const [southLang, setSouthLang] = useState('all');
-  const [format, setFormat] = useState('scripted');
-  const [genre, setGenre] = useState('All');
-  const [year, setYear] = useState('all');
-  const [minRating, setMinRating] = useState('0');
-  const [status, setStatus] = useState('all');
-  const [sortBy, setSortBy] = useState('popularity');
+  const [format, setFormat] = useState(String(initialParams?.type || 'scripted'));
+  const [genre, setGenre] = useState(String(initialParams?.genre || 'All Genres'));
+  const [year, setYear] = useState(String(initialParams?.year || 'all'));
+  const [minRating, setMinRating] = useState(String(initialParams?.rating || '0'));
+  const [status, setStatus] = useState(String(initialParams?.status || 'all'));
+  const [sortBy, setSortBy] = useState(String(initialParams?.sort || 'popularity'));
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const catalogStats = useMemo(() => {
@@ -130,7 +113,7 @@ export default function BrowseHubClient({ items = [] }) {
       else if (item.media_type === 'series') series++;
       else if (item.media_type === 'tv_show') tvShows++;
     }
-    return { total: items.length, movies, series, tvShows };
+    return { movies, series, tvShows };
   }, [items]);
 
   const availableYears = useMemo(() => {
@@ -143,130 +126,13 @@ export default function BrowseHubClient({ items = [] }) {
     return Array.from(set).sort((a, b) => Number(b) - Number(a));
   }, [items]);
 
-  const extraGenres = useMemo(() => {
-    const featuredLower = new Set(FEATURED_GENRES.map((g) => g.toLowerCase()));
-    featuredLower.add('science fiction');
-    featuredLower.add('sci-fi & fantasy');
-    const counts = new Map();
-    for (const item of items) {
-      for (const g of item.genres || []) {
-        if (!featuredLower.has(g.toLowerCase())) {
-          counts.set(g, (counts.get(g) || 0) + 1);
-        }
-      }
-    }
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([name]) => name);
-  }, [items]);
-
-  function applyPreset(presetId) {
-    setActivePreset(presetId);
-    setSearchText('');
-    setSouthLang('all');
-    setMinRating('0');
-    setVisibleCount(PAGE_SIZE);
-
-    if (presetId === 'bolly_movies') {
-      setIndustry('bollywood');
-      setFormat('movie');
-      setGenre('All');
-      setYear('all');
-      setStatus('released');
-      setSortBy('popularity');
-    } else if (presetId === 'bolly_series') {
-      setIndustry('bollywood');
-      setFormat('series');
-      setGenre('All');
-      setYear('all');
-      setStatus('released');
-      setSortBy('popularity');
-    } else if (presetId === 'holly_movies') {
-      setIndustry('hollywood');
-      setFormat('movie');
-      setGenre('All');
-      setYear('all');
-      setStatus('released');
-      setSortBy('popularity');
-    } else if (presetId === 'holly_series') {
-      setIndustry('hollywood');
-      setFormat('series');
-      setGenre('All');
-      setYear('all');
-      setStatus('released');
-      setSortBy('popularity');
-    } else if (presetId === 'south') {
-      setIndustry('south');
-      setFormat('scripted');
-      setGenre('All');
-      setYear('all');
-      setStatus('released');
-      setSortBy('popularity');
-    } else if (presetId === 'animated') {
-      setIndustry('all');
-      setFormat('animated');
-      setGenre('All');
-      setYear('all');
-      setStatus('all');
-      setSortBy('popularity');
-    } else if (presetId === 'comedy') {
-      setIndustry('all');
-      setFormat('scripted');
-      setGenre('Comedy');
-      setYear('all');
-      setStatus('all');
-      setSortBy('popularity');
-    } else if (presetId === 'horror') {
-      setIndustry('all');
-      setFormat('scripted');
-      setGenre('Horror');
-      setYear('all');
-      setStatus('all');
-      setSortBy('popularity');
-    } else if (presetId === 'y2026') {
-      setIndustry('all');
-      setFormat('scripted');
-      setGenre('All');
-      setYear('2026');
-      setStatus('all');
-      setSortBy('popularity');
-    } else if (presetId === 'upcoming') {
-      setIndustry('all');
-      setFormat('scripted');
-      setGenre('All');
-      setYear('all');
-      setStatus('upcoming');
-      setSortBy('release_asc');
-    } else if (presetId === 'tv_shows') {
-      setIndustry('all');
-      setFormat('tv_show');
-      setGenre('All');
-      setYear('all');
-      setStatus('all');
-      setSortBy('popularity');
-    } else {
-      setIndustry('all');
-      setFormat('scripted');
-      setGenre('All');
-      setYear('all');
-      setStatus('all');
-      setSortBy('popularity');
-    }
-  }
-
   const filteredItems = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     const minR = Number(minRating || 0);
 
     const list = items.filter((item) => {
-      if (q && !String(item.title || '').toLowerCase().includes(q)) {
-        return false;
-      }
-
-      if (industry !== 'all' && item.industry !== industry) {
-        return false;
-      }
-
+      if (q && !String(item.title || '').toLowerCase().includes(q)) return false;
+      if (industry !== 'all' && item.industry !== industry) return false;
       if (industry === 'south' && southLang !== 'all' && item.original_language !== southLang) {
         return false;
       }
@@ -280,18 +146,9 @@ export default function BrowseHubClient({ items = [] }) {
         if (!isAnim || item.media_type === 'tv_show') return false;
       }
 
-      if (!matchesGenreSelection(item.genres, genre)) {
-        return false;
-      }
-
-      if (year !== 'all' && String(item.release_year) !== year) {
-        return false;
-      }
-
-      if (minR > 0 && Number(item.displayRating || 0) < minR) {
-        return false;
-      }
-
+      if (!matchesGenreSelection(item.genres, genre)) return false;
+      if (year !== 'all' && String(item.release_year) !== year) return false;
+      if (minR > 0 && Number(item.displayRating || 0) < minR) return false;
       if (status === 'released' && item.isUpcoming) return false;
       if (status === 'upcoming' && !item.isUpcoming) return false;
 
@@ -322,33 +179,64 @@ export default function BrowseHubClient({ items = [] }) {
     return sorted;
   }, [items, searchText, industry, southLang, format, genre, year, minRating, status, sortBy]);
 
+  const hasActiveFilters =
+    searchText.trim() !== '' ||
+    industry !== 'all' ||
+    format !== 'scripted' ||
+    genre !== 'All Genres' ||
+    year !== 'all' ||
+    minRating !== '0' ||
+    status !== 'all';
+
+  function resetAll() {
+    setSearchText('');
+    setIndustry('all');
+    setSouthLang('all');
+    setFormat('scripted');
+    setGenre('All Genres');
+    setYear('all');
+    setMinRating('0');
+    setStatus('all');
+    setSortBy('popularity');
+    setVisibleCount(PAGE_SIZE);
+  }
+
   const visibleItems = filteredItems.slice(0, visibleCount);
   const hasMore = visibleCount < filteredItems.length;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:py-10 pb-16 space-y-8">
-      {/* Main All-In-One Hub Header */}
-      <section className="rounded-2xl border border-white/10 bg-zinc-900/75 p-5 sm:p-8 space-y-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide text-black">
-                Complete Discovery Hub
-              </span>
-              <span className="text-xs font-semibold text-zinc-400">
-                {catalogStats.movies} Movies • {catalogStats.series} Web Series • {catalogStats.tvShows} TV Shows
+    <div className="relative min-h-screen">
+      {/* Subtle Ambient Cinema Spotlight Glow */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-500/[0.08] via-amber-500/[0.02] to-transparent" />
+
+      <div className="relative mx-auto max-w-7xl px-4 pt-7 pb-16 space-y-6">
+        {/* Compact Editorial Header + Integrated Search */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between border-b border-white/[0.08] pb-5">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-amber-400">
+              <span>Explore Catalog</span>
+              <span className="text-zinc-600">&bull;</span>
+              <span className="text-zinc-400">
+                {catalogStats.movies} Movies &bull; {catalogStats.series} Series &bull; {catalogStats.tvShows} TV
               </span>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
-              Browse All Movies, Web Series &amp; TV Shows
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              Discover Movies &amp; Web Series
             </h1>
-            <p className="max-w-3xl text-xs sm:text-sm text-zinc-400">
-              Explore Bollywood, Hollywood, South Indian, Animated, Comedy, Horror, and upcoming releases with year, rating, and format filters.
-            </p>
           </div>
 
-          {/* Instant Filter Search Box */}
-          <div className="w-full lg:w-80">
+          {/* Sleek Search Input */}
+          <div className="relative w-full md:w-80">
+            <svg
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
             <input
               type="text"
               value={searchText}
@@ -356,57 +244,40 @@ export default function BrowseHubClient({ items = [] }) {
                 setSearchText(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              placeholder="Filter titles in catalog..."
-              className="w-full rounded-xl border border-white/15 bg-zinc-950 px-4 py-2.5 text-xs sm:text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+              placeholder="Search inside catalog..."
+              className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-10 pr-8 py-2 text-xs sm:text-sm text-white placeholder-zinc-500 backdrop-blur-md focus:border-amber-400/70 focus:bg-zinc-900 focus:outline-none transition-colors"
             />
-          </div>
-        </div>
-
-        {/* One-Click Hub Shortcuts */}
-        <div className="space-y-2">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
-            Quick Hub Shortcuts
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {QUICK_PRESETS.map((p) => (
+            {searchText && (
               <button
-                key={p.id}
                 type="button"
-                onClick={() => applyPreset(p.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                  activePreset === p.id
-                    ? 'bg-amber-400 text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-amber-400/60 hover:text-white'
-                }`}
+                onClick={() => setSearchText('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-white"
               >
-                {p.label}
+                &times;
               </button>
-            ))}
+            )}
           </div>
         </div>
 
-        {/* Industry & Format Row */}
-        <div className="grid grid-cols-1 gap-4 border-t border-white/10 pt-4 lg:grid-cols-2">
-          {/* Industry */}
-          <div className="space-y-2">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
-              Industry
-            </p>
-            <div className="flex flex-wrap gap-2">
+        {/* Sleek Control Bar: Segmented Tracks + Dropdowns */}
+        <div className="space-y-3.5">
+          {/* Row 1: Industry Track + Content Type Track */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Industry Segmented Pill Track */}
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
               {INDUSTRIES.map((ind) => (
                 <button
                   key={ind.code}
                   type="button"
                   onClick={() => {
-                    setActivePreset('');
                     setIndustry(ind.code);
                     setSouthLang('all');
                     setVisibleCount(PAGE_SIZE);
                   }}
-                  className={`rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
                     industry === ind.code
-                      ? 'bg-amber-400 text-black'
-                      : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-amber-400/50'
+                      ? 'bg-amber-400 text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   {ind.label}
@@ -414,48 +285,20 @@ export default function BrowseHubClient({ items = [] }) {
               ))}
             </div>
 
-            {industry === 'south' && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {SOUTH_LANGS.map((sl) => (
-                  <button
-                    key={sl.code}
-                    type="button"
-                    onClick={() => {
-                      setSouthLang(sl.code);
-                      setVisibleCount(PAGE_SIZE);
-                    }}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
-                      southLang === sl.code
-                        ? 'bg-white text-black'
-                        : 'bg-zinc-800 text-zinc-300 hover:text-white'
-                    }`}
-                  >
-                    {sl.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Content Type / Format */}
-          <div className="space-y-2">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
-              Content Type
-            </p>
-            <div className="flex flex-wrap gap-2">
+            {/* Content Format Segmented Pill Track */}
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
               {FORMATS.map((fmt) => (
                 <button
                   key={fmt.code}
                   type="button"
                   onClick={() => {
-                    setActivePreset('');
                     setFormat(fmt.code);
                     setVisibleCount(PAGE_SIZE);
                   }}
-                  className={`rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
                     format === fmt.code
-                      ? 'bg-white text-black'
-                      : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/40'
+                      ? 'bg-white text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   {fmt.label}
@@ -463,225 +306,230 @@ export default function BrowseHubClient({ items = [] }) {
               ))}
             </div>
           </div>
-        </div>
 
-        {/* Genre Pills Row */}
-        <div className="space-y-2 border-t border-white/10 pt-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
-            Genre (Comedy, Horror, Action, Sci-Fi &amp; More)
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {FEATURED_GENRES.map((gName) => (
-              <button
-                key={gName}
-                type="button"
-                onClick={() => {
-                  setActivePreset('');
-                  setGenre(gName);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
-                  genre === gName
-                    ? 'bg-amber-400 text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-amber-400/50 hover:text-white'
-                }`}
-              >
-                {gName}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Year, Rating, Status, Sort Dropdowns */}
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-4">
-          <select
-            value={year}
-            onChange={(e) => {
-              setActivePreset('');
-              setYear(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-          >
-            <option value="all">All Years</option>
-            {availableYears.map((yr) => (
-              <option key={yr} value={yr}>
-                {yr}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={minRating}
-            onChange={(e) => {
-              setActivePreset('');
-              setMinRating(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-          >
-            <option value="0">Any Rating</option>
-            <option value="8.5">8.5+ Masterpiece</option>
-            <option value="8">8.0+ Top Rated</option>
-            <option value="7">7.0+ Great</option>
-            <option value="6">6.0+ Good</option>
-          </select>
-
-          <select
-            value={status}
-            onChange={(e) => {
-              setActivePreset('');
-              setStatus(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-          >
-            <option value="all">All (Released + Upcoming)</option>
-            <option value="released">Released Only</option>
-            <option value="upcoming">Upcoming Only</option>
-          </select>
-
-          {extraGenres.length > 0 && (
-            <select
-              value={FEATURED_GENRES.includes(genre) ? 'more' : genre}
-              onChange={(e) => {
-                if (e.target.value !== 'more') {
-                  setActivePreset('');
-                  setGenre(e.target.value);
-                  setVisibleCount(PAGE_SIZE);
-                }
-              }}
-              className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-            >
-              <option value="more">More Genres...</option>
-              {extraGenres.map((eg) => (
-                <option key={eg} value={eg}>
-                  {eg}
-                </option>
+          {/* South Sub-Languages (Appears cleanly only when South is active) */}
+          {industry === 'south' && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-semibold text-zinc-500">Language:</span>
+              {SOUTH_LANGS.map((sl) => (
+                <button
+                  key={sl.code}
+                  type="button"
+                  onClick={() => {
+                    setSouthLang(sl.code);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                    southLang === sl.code
+                      ? 'bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/50'
+                      : 'bg-white/[0.04] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {sl.label}
+                </button>
               ))}
-            </select>
+            </div>
           )}
 
-          <select
-            value={sortBy}
-            onChange={(e) => {
-              setSortBy(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-          >
-            <option value="popularity">Sort: Most Popular</option>
-            <option value="rating">Sort: Highest Rated</option>
-            <option value="release_desc">Sort: Latest Release</option>
-            <option value="release_asc">Sort: Upcoming Soonest</option>
-            <option value="title_asc">Sort: Title (A–Z)</option>
-          </select>
-
-          <button
-            type="button"
-            onClick={() => applyPreset('all')}
-            className="rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-400 hover:text-white"
-          >
-            Reset All
-          </button>
-
-          <span className="ml-auto text-xs font-extrabold text-amber-400">
-            {filteredItems.length} titles found
-          </span>
-        </div>
-      </section>
-
-      {/* Results Grid */}
-      {visibleItems.length === 0 ? (
-        <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-10 text-center space-y-3">
-          <h2 className="text-lg font-bold text-white">No matching titles found</h2>
-          <p className="text-xs sm:text-sm text-zinc-400">
-            Try lowering the minimum rating, switching content type, or resetting all filters.
-          </p>
-          <button
-            type="button"
-            onClick={() => applyPreset('all')}
-            className="rounded-xl bg-amber-400 px-5 py-2 text-xs font-extrabold text-black hover:bg-amber-300"
-          >
-            Reset All Filters
-          </button>
-        </section>
-      ) : (
-        <div className="space-y-8">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
-            {visibleItems.map((item) => {
-              const poster = resolvePoster(item);
-              const indBadge = getIndustryBadge(item);
-              const isAnim = (item.genres || []).some((g) => g.toLowerCase() === 'animation');
-
+          {/* Row 2: Single-Line Horizontal Scrollable Genre Strip */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {GENRE_STRIP.map((gName) => {
+              const active = genre === gName;
               return (
-                <Link
-                  key={item.id}
-                  href={`/title/${item.slug}`}
-                  className="group overflow-hidden rounded-xl border border-white/10 bg-zinc-900/70 hover:border-amber-400/60 transition-all"
+                <button
+                  key={gName}
+                  type="button"
+                  onClick={() => {
+                    setGenre(gName);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    active
+                      ? 'bg-amber-400 text-zinc-950 font-bold shadow-sm'
+                      : 'border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:bg-white/[0.07] hover:text-white'
+                  }`}
                 >
-                  <div className="relative aspect-[2/3] overflow-hidden bg-zinc-800">
-                    {poster ? (
-                      <img
-                        src={poster}
-                        alt={item.title}
-                        loading="lazy"
-                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center p-3 text-center text-xs text-zinc-500">
-                        {item.title}
-                      </div>
-                    )}
-
-                    {/* Top-Left Industry / Animated Tag */}
-                    {(isAnim || indBadge) && (
-                      <span className="absolute top-2 left-2 rounded bg-black/80 border border-white/15 px-1.5 py-0.5 text-[10px] font-bold text-zinc-200">
-                        {isAnim ? 'Animated' : indBadge}
-                      </span>
-                    )}
-
-                    {/* Top-Right Rating or Release Date */}
-                    {item.isUpcoming ? (
-                      <span className="absolute top-2 right-2 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
-                        {formatShortDate(item.release_date)}
-                      </span>
-                    ) : (
-                      item.displayRating && (
-                        <span className="absolute top-2 right-2 rounded-md bg-black/85 px-2 py-0.5 text-xs font-bold text-amber-400">
-                          &#9733; {item.displayRating.toFixed(1)}
-                        </span>
-                      )
-                    )}
-                  </div>
-
-                  <div className="p-3 space-y-1">
-                    <h2 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
-                      {item.title}
-                    </h2>
-                    <p className="text-[11px] text-zinc-400 line-clamp-1">
-                      {item.release_year || 'TBA'} &bull; {getTypeLabel(item.media_type)}
-                      {item.genres?.[0] ? ` • ${item.genres[0]}` : ''}
-                    </p>
-                  </div>
-                </Link>
+                  {gName}
+                </button>
               );
             })}
           </div>
 
-          {hasMore && (
-            <div className="flex justify-center pt-2">
+          {/* Row 3: Compact Filter Dropdowns + Live Count */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <select
+              value={year}
+              onChange={(e) => {
+                setYear(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
+            >
+              <option value="all">Year: All</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={minRating}
+              onChange={(e) => {
+                setMinRating(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
+            >
+              <option value="0">Rating: Any</option>
+              <option value="8.5">8.5+ Masterpiece</option>
+              <option value="8">8.0+ Top Rated</option>
+              <option value="7">7.0+ Great</option>
+              <option value="6">6.0+ Good</option>
+            </select>
+
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
+            >
+              <option value="all">Status: All</option>
+              <option value="released">Released Only</option>
+              <option value="upcoming">Upcoming Only</option>
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
+            >
+              <option value="popularity">Sort: Popularity</option>
+              <option value="rating">Sort: Highest Rated</option>
+              <option value="release_desc">Sort: Newest First</option>
+              <option value="release_asc">Sort: Upcoming Soonest</option>
+              <option value="title_asc">Sort: A &ndash; Z</option>
+            </select>
+
+            {hasActiveFilters && (
               <button
                 type="button"
-                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                className="rounded-xl border border-amber-400/50 bg-zinc-900 px-6 py-2.5 text-xs sm:text-sm font-extrabold text-amber-400 hover:bg-amber-400 hover:text-black transition-colors"
+                onClick={resetAll}
+                className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-400/20 transition-colors"
               >
-                Load More ({filteredItems.length - visibleCount} remaining)
+                Reset Filters
               </button>
-            </div>
-          )}
+            )}
+
+            <span className="ml-auto text-xs font-semibold text-zinc-400">
+              Showing <span className="font-bold text-white">{filteredItems.length}</span> titles
+            </span>
+          </div>
         </div>
-      )}
+
+        {/* Premium Cinema Poster Grid */}
+        {visibleItems.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] py-16 px-6 text-center space-y-3">
+            <h2 className="text-lg font-bold text-white">No titles match these filters</h2>
+            <p className="text-xs sm:text-sm text-zinc-400">
+              Try clearing your genre, year, or rating filter to explore more titles.
+            </p>
+            <button
+              type="button"
+              onClick={resetAll}
+              className="rounded-xl bg-amber-400 px-5 py-2 text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
+            >
+              Reset All Filters
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-10">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {visibleItems.map((item) => {
+                const poster = resolvePoster(item);
+                const indTag = getIndustryTag(item);
+                const isAnim = (item.genres || []).some((g) => g.toLowerCase() === 'animation');
+
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/title/${item.slug}`}
+                    className="group flex flex-col space-y-2.5 transition-transform duration-300 hover:-translate-y-1.5"
+                  >
+                    {/* Poster Frame */}
+                    <div className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 group-hover:shadow-2xl group-hover:shadow-amber-500/15 transition-all duration-300">
+                      {poster ? (
+                        <img
+                          src={poster}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-950 p-4 text-center text-xs font-semibold text-zinc-400">
+                          {item.title}
+                        </div>
+                      )}
+
+                      {/* Subtle Bottom Vignette */}
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+
+                      {/* Top-Left Industry Pill */}
+                      {(isAnim || indTag) && (
+                        <span className="absolute top-2.5 left-2.5 rounded-md border border-white/15 bg-black/65 px-2 py-0.5 text-[10px] font-bold tracking-wide text-zinc-200 backdrop-blur-md">
+                          {isAnim ? 'Animated' : indTag}
+                        </span>
+                      )}
+
+                      {/* Top-Right Rating or Release Date Pill */}
+                      {item.isUpcoming ? (
+                        <span className="absolute top-2.5 right-2.5 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-zinc-950 shadow-md">
+                          {formatShortDate(item.release_date)}
+                        </span>
+                      ) : (
+                        item.displayRating && (
+                          <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-xs font-extrabold text-amber-400 backdrop-blur-md">
+                            <span>&#9733;</span>
+                            <span>{item.displayRating.toFixed(1)}</span>
+                          </span>
+                        )
+                      )}
+                    </div>
+
+                    {/* Clean Typography Below Poster */}
+                    <div className="space-y-0.5 px-0.5">
+                      <h2 className="text-sm font-bold text-zinc-100 group-hover:text-amber-400 transition-colors line-clamp-1">
+                        {item.title}
+                      </h2>
+                      <p className="text-xs text-zinc-400 line-clamp-1">
+                        {item.release_year || 'TBA'} &bull; {getTypeLabel(item.media_type)}
+                        {item.genres?.[0] ? ` • ${item.genres[0]}` : ''}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {hasMore && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  className="rounded-full border border-white/15 bg-white/[0.05] px-7 py-2.5 text-xs sm:text-sm font-bold text-white hover:border-amber-400 hover:bg-amber-400 hover:text-zinc-950 transition-all"
+                >
+                  Load More ({filteredItems.length - visibleCount} more)
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

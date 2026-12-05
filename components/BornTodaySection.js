@@ -63,12 +63,10 @@ export default async function BornTodaySection() {
               </h3>
 
               <p className="text-[11px] font-semibold text-amber-400">
-                {person.isToday
-                  ? person.age
-                    ? person.isDeceased
-                      ? `Born ${person.birthLabel}`
-                      : `Turns ${person.age} Today`
-                    : 'Birthday Today'
+                {person.age
+                  ? person.isDeceased
+                    ? `Born ${person.birthLabel}`
+                    : `Turns ${person.age} Today`
                   : person.birthLabel}
               </p>
 

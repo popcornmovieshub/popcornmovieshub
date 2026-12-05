@@ -4,6 +4,7 @@ import {
   getHubCatalog,
   getReleasedTrending,
   getTodayIstIso,
+  isRealityOrTalkShow,
   normalizeMediaCard,
 } from '../lib/catalogQueries';
 import BornTodaySection from '../components/BornTodaySection';
@@ -57,13 +58,33 @@ function formatShortDate(isoDate) {
   }).format(d);
 }
 
-async function fetchTmdbPopularPeopleFallback(limit = 6) {
-  const key =
+function findTmdbKeyFromEnv() {
+  const direct =
     process.env.TMDB_API_KEY ||
     process.env.NEXT_PUBLIC_TMDB_API_KEY ||
     process.env.TMDB_ACCESS_TOKEN ||
     process.env.TMDB_READ_ACCESS_TOKEN ||
-    '';
+    process.env.TMDB_TOKEN ||
+    process.env.NEXT_PUBLIC_TMDB_TOKEN;
+  if (direct) return direct;
+
+  for (const [k, v] of Object.entries(process.env)) {
+    const upper = k.toUpperCase();
+    if (
+      upper.includes('TMDB') &&
+      !upper.includes('URL') &&
+      !upper.includes('IMAGE') &&
+      typeof v === 'string' &&
+      v.trim().length > 10
+    ) {
+      return v.trim();
+    }
+  }
+  return '';
+}
+
+async function fetchTmdbPopularPeopleFallback(limit = 6) {
+  const key = findTmdbKeyFromEnv();
   if (!key) return [];
 
   try {
@@ -98,57 +119,30 @@ async function getHomepageExtras() {
 
   const [{ data: mediaRows }, { data: celebRows }] = await Promise.all([
     supabase.from('media_items').select('*').limit(300),
-    supabase.from('celebrities').select('*').limit(30),
+    supabase.from('celebrities').select('*').limit(40),
   ]);
 
   const rows = Array.isArray(mediaRows) ? mediaRows : [];
 
-  // 1. Extract TV & Reality Shows
-  const realityKeywords = [
-    'bigg boss',
-    'khatron ke khiladi',
-    'indian idol',
-    'kapil sharma',
-    'kaun banega crorepati',
-    'splitsvilla',
-    'roadies',
-    'shark tank',
-    'masterchef',
-    'tonight show',
-    'daily show',
-    'late show',
-  ];
-
+  // 1. TV & Reality Shows
   const tvShows = rows
-    .filter((row) => {
-      if (!row?.slug || !(row?.title || row?.name)) return false;
-      const t = String(row.media_type || '').toLowerCase();
-      const genres = parseJsonArray(row.genres).map((g) =>
-        String(typeof g === 'string' ? g : g?.name || '').toLowerCase()
-      );
-      const titleLower = String(row.title || row.name || '').toLowerCase();
-      return (
-        ['tv_show', 'reality', 'talk', 'news'].includes(t) ||
-        genres.includes('reality') ||
-        genres.includes('talk') ||
-        realityKeywords.some((kw) => titleLower.includes(kw))
-      );
-    })
+    .filter((row) => row?.slug && (row?.title || row?.name) && isRealityOrTalkShow(row))
     .map((row) => normalizeMediaCard(row, todayIst))
     .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 6);
 
-  // 2. Build Popular Celebrities (from celebrities table + cast_data/crew_data + TMDB fallback)
+  // 2. Popular Celebrities (from celebrities table + cast/credits columns + TMDB fallback)
   const starMap = new Map();
 
   if (Array.isArray(celebRows)) {
     for (const c of celebRows) {
       const pid = Number(c.tmdb_id || c.person_id || c.id);
-      const img = c.profile_path || c.profile_url || c.image_url;
-      if (!pid || !c.name || !img) continue;
+      const cname = c.name || c.full_name || c.title;
+      const img = c.profile_path || c.profile_url || c.image_url || c.image || c.photo_url;
+      if (!pid || !cname || !img) continue;
       starMap.set(pid, {
         id: pid,
-        name: c.name,
+        name: cname,
         profilePath: img,
         roleLabel: c.known_for_department || c.department || 'Celebrity',
         knownFor: c.known_for || '',
@@ -159,22 +153,25 @@ async function getHomepageExtras() {
 
   for (const row of rows) {
     const popWeight = Number(row.popularity || row.vote_count || 1);
-    const castList = parseJsonArray(row.cast_data || row.cast).slice(0, 8);
+    const castList = parseJsonArray(
+      row.cast_data || row.cast || row.actors || row.stars || row.credits
+    ).slice(0, 8);
     const crewList = parseJsonArray(row.crew_data || row.crew)
       .filter((c) => c?.job === 'Director')
       .slice(0, 2);
 
     for (const c of castList) {
       const pid = Number(c?.id || c?.person_id);
-      const img = c?.profile_path || c?.profile_url;
-      if (!pid || !c?.name || !img) continue;
+      const cname = c?.name || c?.full_name;
+      const img = c?.profile_path || c?.profile_url || c?.image;
+      if (!pid || !cname || !img) continue;
       const existing = starMap.get(pid);
       if (existing) {
         existing.score += popWeight;
       } else {
         starMap.set(pid, {
           id: pid,
-          name: c.name,
+          name: cname,
           profilePath: img,
           roleLabel: 'Actor',
           knownFor: row.title || row.name || '',
@@ -185,15 +182,16 @@ async function getHomepageExtras() {
 
     for (const d of crewList) {
       const pid = Number(d?.id || d?.person_id);
-      const img = d?.profile_path || d?.profile_url;
-      if (!pid || !d?.name || !img) continue;
+      const dname = d?.name || d?.full_name;
+      const img = d?.profile_path || d?.profile_url || d?.image;
+      if (!pid || !dname || !img) continue;
       const existing = starMap.get(pid);
       if (existing) {
         existing.score += popWeight * 0.8;
       } else {
         starMap.set(pid, {
           id: pid,
-          name: d.name,
+          name: dname,
           profilePath: img,
           roleLabel: 'Director',
           knownFor: row.title || row.name || '',
@@ -335,8 +333,15 @@ export default async function HomePage() {
   const hollywoodMovies = hollywoodMoviesAll.filter((i) => !i.isUpcoming).slice(0, 6);
   const hollywoodSeries = hollywoodSeriesAll.filter((i) => !i.isUpcoming).slice(0, 6);
   const southBlockbusters = southAll.filter((i) => !i.isUpcoming).slice(0, 6);
+
+  // Prioritize upcoming releases that have posters so no blank grey cards show on homepage
   const mostAnticipatedUpcoming = [...upcomingAll]
-    .sort((a, b) => Number(b.popularity || 0) - Number(a.popularity || 0))
+    .sort((a, b) => {
+      const aHasPoster = a.poster_url || a.poster_path ? 1 : 0;
+      const bHasPoster = b.poster_url || b.poster_path ? 1 : 0;
+      if (bHasPoster !== aHasPoster) return bHasPoster - aHasPoster;
+      return Number(b.popularity || 0) - Number(a.popularity || 0);
+    })
     .slice(0, 6);
 
   const sliderItems =
@@ -346,10 +351,10 @@ export default async function HomePage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8 pb-16 space-y-12">
-      {/* 1. Top Interactive Hero Slider + Up Next */}
+      {/* 1. Top Interactive Hero Slider with Left < & Right > Edge Arrows */}
       <HeroSlider slides={sliderItems} />
 
-      {/* 2. Trending Now (Released Only) */}
+      {/* 2. Trending Now (Released Scripted Movies & Series Only) */}
       <MediaRowSection
         title="Trending Now"
         subtitle="Released movies & web series trending with audiences right now"

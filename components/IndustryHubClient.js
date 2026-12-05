@@ -20,6 +20,13 @@ const INDUSTRY_TABS = [
   { code: 'south', label: 'South Indian' },
 ];
 
+const CONTENT_TYPE_TABS = [
+  { code: 'scripted', label: 'Movies & Web Series' },
+  { code: 'movie', label: 'Movies Only' },
+  { code: 'series', label: 'Web Series Only' },
+  { code: 'tv_show', label: 'TV Shows' },
+];
+
 function resolvePoster(item) {
   const raw = item.poster_url || item.poster_path;
   if (!raw) return null;
@@ -39,6 +46,12 @@ function formatShortReleaseDate(isoDate) {
   }).format(d);
 }
 
+function getTypeLabel(mediaType) {
+  if (mediaType === 'tv_show') return 'TV Show';
+  if (mediaType === 'series') return 'Web Series';
+  return 'Movie';
+}
+
 export default function IndustryHubClient({
   badge,
   title,
@@ -53,7 +66,9 @@ export default function IndustryHubClient({
 }) {
   const [selectedIndustry, setSelectedIndustry] = useState('all');
   const [selectedLang, setSelectedLang] = useState('all');
-  const [selectedType, setSelectedType] = useState('all');
+  const [selectedType, setSelectedType] = useState(
+    mode === 'catalog' || mode === 'south' || mode === 'upcoming' ? 'scripted' : 'all'
+  );
   const [selectedStatus, setSelectedStatus] = useState(
     mode === 'upcoming' ? 'upcoming' : mode === 'catalog' ? 'all' : 'released'
   );
@@ -86,6 +101,15 @@ export default function IndustryHubClient({
       .map(([name]) => name);
   }, [items]);
 
+  function matchesTypeFilter(item) {
+    if (selectedType === 'all') return true;
+    if (selectedType === 'scripted') return item.media_type !== 'tv_show';
+    if (selectedType === 'movie') return item.media_type === 'movie';
+    if (selectedType === 'series') return item.media_type === 'series';
+    if (selectedType === 'tv_show') return item.media_type === 'tv_show';
+    return true;
+  }
+
   const filteredItems = useMemo(() => {
     const filtered = items.filter((item) => {
       if (mode === 'upcoming') {
@@ -93,16 +117,12 @@ export default function IndustryHubClient({
         if (selectedIndustry !== 'all' && item.industry !== selectedIndustry) {
           return false;
         }
-        if (selectedType !== 'all' && item.media_type !== selectedType) {
-          return false;
-        }
+        if (!matchesTypeFilter(item)) return false;
       } else if (mode === 'catalog') {
         if (selectedIndustry !== 'all' && item.industry !== selectedIndustry) {
           return false;
         }
-        if (selectedType !== 'all' && item.media_type !== selectedType) {
-          return false;
-        }
+        if (!matchesTypeFilter(item)) return false;
         if (selectedStatus === 'released' && item.isUpcoming) return false;
         if (selectedStatus === 'upcoming' && !item.isUpcoming) return false;
       } else {
@@ -113,9 +133,7 @@ export default function IndustryHubClient({
           if (selectedLang !== 'all' && item.original_language !== selectedLang) {
             return false;
           }
-          if (selectedType !== 'all' && item.media_type !== selectedType) {
-            return false;
-          }
+          if (!matchesTypeFilter(item)) return false;
         }
       }
 
@@ -171,7 +189,9 @@ export default function IndustryHubClient({
   function resetFilters() {
     setSelectedIndustry('all');
     setSelectedLang('all');
-    setSelectedType('all');
+    setSelectedType(
+      mode === 'catalog' || mode === 'south' || mode === 'upcoming' ? 'scripted' : 'all'
+    );
     setSelectedStatus(
       mode === 'upcoming' ? 'upcoming' : mode === 'catalog' ? 'all' : 'released'
     );
@@ -197,7 +217,7 @@ export default function IndustryHubClient({
           </p>
         </div>
 
-        {/* Optional Quick Navigation Pills (e.g. Other Years or Other Genres) */}
+        {/* Optional Quick Navigation Pills (Years / Genres) */}
         {Array.isArray(quickLinks) && quickLinks.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {quickLinks.map((ql) => (
@@ -216,7 +236,7 @@ export default function IndustryHubClient({
           </div>
         )}
 
-        {/* South Sub-Languages Pills */}
+        {/* South Sub-Languages + Strict Type Tabs */}
         {mode === 'south' && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {SOUTH_LANGS.map((lang) => (
@@ -239,11 +259,7 @@ export default function IndustryHubClient({
 
             <span className="mx-1 text-zinc-700">|</span>
 
-            {[
-              { code: 'all', label: 'All Titles' },
-              { code: 'movie', label: 'Movies' },
-              { code: 'tv', label: 'Web Series' },
-            ].map((t) => (
+            {CONTENT_TYPE_TABS.map((t) => (
               <button
                 key={t.code}
                 type="button"
@@ -263,7 +279,7 @@ export default function IndustryHubClient({
           </div>
         )}
 
-        {/* Upcoming & Catalog (Year/Genre) Industry + Type Pills */}
+        {/* Upcoming & Catalog (Year/Genre) Industry + Strict Type Tabs */}
         {(mode === 'upcoming' || mode === 'catalog') && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {INDUSTRY_TABS.map((ind) => (
@@ -286,11 +302,7 @@ export default function IndustryHubClient({
 
             <span className="mx-1 text-zinc-700">|</span>
 
-            {[
-              { code: 'all', label: 'All' },
-              { code: 'movie', label: 'Movies' },
-              { code: 'tv', label: 'Web Series' },
-            ].map((t) => (
+            {CONTENT_TYPE_TABS.map((t) => (
               <button
                 key={t.code}
                 type="button"
@@ -404,7 +416,7 @@ export default function IndustryHubClient({
         <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-10 text-center space-y-3">
           <h2 className="text-lg font-bold text-white">No matching titles found</h2>
           <p className="text-xs sm:text-sm text-zinc-400">
-            Try switching filters or clicking Reset to view all available titles.
+            Try switching filters (e.g. Movies Only, Web Series Only, or TV Shows) or click Reset.
           </p>
           <button
             type="button"
@@ -460,8 +472,7 @@ export default function IndustryHubClient({
                       {item.title}
                     </h2>
                     <p className="text-[11px] text-zinc-400 line-clamp-1">
-                      {item.release_year || 'TBA'} •{' '}
-                      {item.media_type === 'tv' ? 'Web Series' : 'Movie'}
+                      {item.release_year || 'TBA'} • {getTypeLabel(item.media_type)}
                       {item.genres?.[0] ? ` • ${item.genres[0]}` : ''}
                     </p>
                   </div>

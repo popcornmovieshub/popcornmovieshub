@@ -43,15 +43,12 @@ async function getHomepageExtras() {
 
   const { data } = await supabase
     .from('media_items')
-    .select(
-      'id, tmdb_id, slug, title, media_type, poster_path, poster_url, backdrop_path, release_date, release_year, original_language, genres, popularity, imdb_rating, tmdb_rating, tmdb_votes, seasons_count, status, cast_data, crew_data'
-    )
+    .select('*')
     .order('popularity', { ascending: false, nullsFirst: false })
     .limit(150);
 
   const rows = Array.isArray(data) ? data : [];
 
-  // 1. Extract TV & Reality Shows
   const realityKeywords = [
     'bigg boss',
     'khatron ke khiladi',
@@ -85,7 +82,6 @@ async function getHomepageExtras() {
     .map((row) => normalizeMediaCard(row, todayIst))
     .slice(0, 6);
 
-  // 2. Extract Popular Stars & Directors (clean, NO "12 Credits" badge)
   const starMap = new Map();
   for (const row of rows.slice(0, 80)) {
     const popWeight = Number(row.popularity || 1);
@@ -255,7 +251,7 @@ export default async function HomePage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8 pb-16 space-y-12">
-      {/* 1. Hero Spotlight + Up Next (Released Hits Only) */}
+      {/* 1. Hero Spotlight + Up Next */}
       {featured && (
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 lg:col-span-8 min-h-[340px] sm:min-h-[420px] flex items-end">
@@ -321,7 +317,6 @@ export default async function HomePage() {
             </div>
           </div>
 
-          {/* Up Next Sidebar */}
           <div className="rounded-2xl border border-white/10 bg-zinc-900/70 p-5 lg:col-span-4 flex flex-col justify-between space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-extrabold text-amber-400 uppercase tracking-wider">
@@ -373,7 +368,7 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* 2. Trending Now (Strictly Released & In Theatres — No Unreleased Movies) */}
+      {/* 2. Trending Now */}
       <MediaRowSection
         title="Trending Now"
         subtitle="Released movies & web series trending with audiences right now"
@@ -437,7 +432,7 @@ export default async function HomePage() {
         isUpcomingRow
       />
 
-      {/* 9. Popular Stars & Directors (Clean — NO "12 Credits" badge) */}
+      {/* 9. Popular Stars & Directors */}
       {extras.popularStars.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -489,7 +484,7 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* 10. Born Today (Exact IST Date) */}
+      {/* 10. Born Today */}
       <BornTodaySection />
 
       {/* 11. TV & Reality Shows */}

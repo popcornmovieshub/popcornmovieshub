@@ -1,52 +1,22 @@
 import { getSupabaseServer } from '../../lib/supabaseServer';
+import { classifyContentType } from '../../lib/catalogQueries';
 import SearchResultsClient from '../../components/SearchResultsClient';
 
 export const dynamic = 'force-dynamic';
 
-const TV_REALITY_KEYWORDS = ['reality', 'talk', 'news', 'game show', 'soap', 'documentary'];
-
-function classifyMediaItem(item) {
-  const t = String(item?.media_type || '').toLowerCase().trim();
-  const hasSeasons =
-    Number(item?.seasons_count || 0) > 0 ||
-    (Array.isArray(item?.seasons_data) && item.seasons_data.length > 0);
-
-  const isSeriesType =
-    hasSeasons ||
-    t === 'tv' ||
-    t === 'series' ||
-    t === 'web_series' ||
-    t === 'web series' ||
-    t === 'tv_series' ||
-    t === 'tv_show' ||
-    t === 'reality' ||
-    t === 'show';
-
-  if (!isSeriesType) return 'movie';
-
-  if (t === 'tv_show' || t === 'reality') return 'tv_show';
-
-  const genresList = Array.isArray(item?.genres)
-    ? item.genres.map((g) => (typeof g === 'string' ? g : g?.name || ''))
-    : typeof item?.genres === 'string'
-    ? item.genres.split(',')
-    : [];
-
-  const isReality = genresList.some((g) =>
-    TV_REALITY_KEYWORDS.some((kw) => g.toLowerCase().includes(kw))
-  );
-
-  return isReality ? 'tv_show' : 'series';
-}
-
 function normalizeRow(item) {
+  const category = classifyContentType(item);
+  const rawRating = Number(
+    item.imdb_rating || item.tmdb_rating || item.vote_average || item.rating || 0
+  );
   return {
     ...item,
-    _category: classifyMediaItem(item),
+    _category: category,
+    media_type: category,
     release_year:
       item.release_year ||
       (item.release_date ? Number(String(item.release_date).slice(0, 4)) : null),
-    imdb_rating: item.imdb_rating || item.tmdb_rating || item.vote_average || item.rating || null,
+    imdb_rating: rawRating > 0 ? rawRating : null,
   };
 }
 
@@ -76,21 +46,24 @@ async function searchTmdbPeople(query) {
     if (!res.ok) return [];
     const data = await res.json();
 
-    return (data.results || []).slice(0, 12).map((p) => {
-      const knownFor = (p.known_for || [])
-        .map((k) => k.title || k.name)
-        .filter(Boolean)
-        .slice(0, 2)
-        .join(', ');
+    return (data.results || [])
+      .filter((p) => p?.id && p?.name)
+      .slice(0, 12)
+      .map((p) => {
+        const knownFor = (p.known_for || [])
+          .map((k) => k.title || k.name)
+          .filter(Boolean)
+          .slice(0, 2)
+          .join(', ');
 
-      return {
-        id: Number(p.id),
-        name: p.name,
-        profilePath: p.profile_path || null,
-        department: p.known_for_department || 'Acting',
-        knownFor,
-      };
-    });
+        return {
+          id: Number(p.id),
+          name: p.name,
+          profilePath: p.profile_path || null,
+          department: p.known_for_department || 'Acting',
+          knownFor,
+        };
+      });
   } catch {
     return [];
   }
@@ -102,10 +75,10 @@ export async function generateMetadata({ searchParams }) {
 
   return {
     title: q
-      ? `Search "${q}" — Movies, Web Series & Celebrities | PopcornMoviesHub`
+      ? `Search "${q}" — Movies, Web Series, TV Shows & Celebrities | PopcornMoviesHub`
       : 'Search Movies, Web Series, TV Shows & Celebrities | PopcornMoviesHub',
     description:
-      'Search Bollywood, South Indian, and Hollywood movies, scripted web series, reality TV shows, and actor biographies.',
+      'Search Bollywood, South Indian, and Hollywood movies, scripted web series, TV shows, and celebrity profiles on PopcornMoviesHub.',
     robots: { index: false, follow: true },
   };
 }
@@ -119,13 +92,19 @@ export default async function SearchPage({ searchParams }) {
     const { data: trendingRows } = await supabase
       .from('media_items')
       .select('*')
-      .order('popularity', { ascending: false, nullsFirst: false })
-      .limit(12);
+      .limit(40);
+
+    const scriptedTrending = (trendingRows || [])
+      .filter((r) => r?.slug && (r?.title || r?.name))
+      .map(normalizeRow)
+      .filter((item) => item._category !== 'tv_show')
+      .sort((a, b) => Number(b.popularity || 0) - Number(a.popularity || 0))
+      .slice(0, 12);
 
     return (
       <SearchResultsClient
         initialQuery=""
-        trendingFallback={(trendingRows || []).map(normalizeRow)}
+        trendingFallback={scriptedTrending}
       />
     );
   }
@@ -137,12 +116,15 @@ export default async function SearchPage({ searchParams }) {
       .from('media_items')
       .select('*')
       .ilike('title', `%${safePattern}%`)
-      .order('popularity', { ascending: false, nullsFirst: false })
-      .limit(80),
+      .limit(100),
     searchTmdbPeople(rawQuery),
   ]);
 
-  const normalized = (matchedRows || []).map(normalizeRow);
+  const normalized = (matchedRows || [])
+    .filter((r) => r?.slug && (r?.title || r?.name))
+    .map(normalizeRow)
+    .sort((a, b) => Number(b.popularity || 0) - Number(a.popularity || 0));
+
   const movies = normalized.filter((item) => item._category === 'movie');
   const series = normalized.filter((item) => item._category === 'series');
   const tvShows = normalized.filter((item) => item._category === 'tv_show');

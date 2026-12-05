@@ -26,7 +26,7 @@ export default function HeroSlider({ slides = [] }) {
     if (safeSlides.length <= 1 || isPaused) return;
     const timer = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % safeSlides.length);
-    }, 6000);
+    }, 5500);
     return () => clearInterval(timer);
   }, [safeSlides.length, isPaused]);
 
@@ -58,8 +58,8 @@ export default function HeroSlider({ slides = [] }) {
       onMouseLeave={() => setIsPaused(false)}
       className="grid grid-cols-1 gap-6 lg:grid-cols-12"
     >
-      {/* Left Main Interactive Slider */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 lg:col-span-8 min-h-[360px] sm:min-h-[430px] flex flex-col justify-between">
+      {/* Left Main Interactive Hero Slider */}
+      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 lg:col-span-8 min-h-[360px] sm:min-h-[430px] flex flex-col justify-end">
         {heroBackdrop && (
           <img
             src={heroBackdrop}
@@ -67,42 +67,38 @@ export default function HeroSlider({ slides = [] }) {
             className="absolute inset-0 h-full w-full object-cover opacity-55 transition-all duration-500"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/75 to-black/20" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/75 to-black/15" />
 
-        {/* Top Bar Inside Slider: Slide Counter + Prev/Next Controls */}
-        <div className="relative z-10 flex items-center justify-between p-4 sm:p-6">
-          <span className="rounded-full border border-white/15 bg-black/60 px-3 py-1 text-[11px] font-bold text-zinc-300 backdrop-blur-sm">
-            Spotlight {activeIndex + 1} / {safeSlides.length}
-          </span>
+        {/* Left Edge < Arrow Button */}
+        {safeSlides.length > 1 && (
+          <button
+            type="button"
+            onClick={goPrev}
+            aria-label="Previous slide"
+            className="absolute left-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl border border-white/25 bg-black/70 text-white backdrop-blur-sm hover:border-amber-400 hover:bg-amber-400 hover:text-black transition-all shadow-lg"
+          >
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+        )}
 
-          {safeSlides.length > 1 && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={goPrev}
-                aria-label="Previous slide"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={goNext}
-                aria-label="Next slide"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </button>
-            </div>
-          )}
-        </div>
+        {/* Right Edge > Arrow Button */}
+        {safeSlides.length > 1 && (
+          <button
+            type="button"
+            onClick={goNext}
+            aria-label="Next slide"
+            className="absolute right-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl border border-white/25 bg-black/70 text-white backdrop-blur-sm hover:border-amber-400 hover:bg-amber-400 hover:text-black transition-all shadow-lg"
+          >
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        )}
 
         {/* Bottom Content Inside Slider */}
-        <div className="relative z-10 flex w-full items-end gap-4 sm:gap-6 p-5 sm:p-8 pt-12">
+        <div className="relative z-10 flex w-full items-end gap-4 sm:gap-6 px-14 sm:px-16 py-6 sm:py-8">
           {heroPoster && (
             <Link href={`/title/${current.slug}`} className="hidden sm:block shrink-0">
               <img
@@ -153,7 +149,7 @@ export default function HeroSlider({ slides = [] }) {
                   href="/browse"
                   className="rounded-xl border border-white/20 bg-black/60 px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:border-amber-400 transition-colors"
                 >
-                  Browse All
+                  Explore All Titles
                 </Link>
               </div>
 
@@ -187,7 +183,7 @@ export default function HeroSlider({ slides = [] }) {
             Up Next
           </h2>
           <Link href="/browse" className="text-xs font-bold text-zinc-400 hover:text-white">
-            Explore All →
+            Browse All →
           </Link>
         </div>
 
@@ -202,8 +198,8 @@ export default function HeroSlider({ slides = [] }) {
                 <button
                   type="button"
                   onClick={() => setActiveIndex(slideIdx)}
-                  className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-800 relative group"
-                  title="Preview in slider"
+                  className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-800"
+                  title="Show in spotlight"
                 >
                   {thumb && (
                     <img
@@ -237,7 +233,7 @@ export default function HeroSlider({ slides = [] }) {
                       onClick={() => setActiveIndex(slideIdx)}
                       className="text-[11px] font-semibold text-zinc-400 hover:text-amber-400"
                     >
-                      Preview
+                      Slide Preview
                     </button>
                   </div>
                 </div>

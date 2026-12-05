@@ -28,22 +28,24 @@ export default function Navbar() {
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    supabaseClient.auth.getUser().then(({ data }) => setUser(data?.user || null));
-    const { data: listener } = supabaseClient.auth.onAuthStateChange((_e, session) => {
+    supabaseClient.auth.getUser().then(({ data }) => {
+      setUser(data?.user || null);
+    });
+    const { data: listener } = supabaseClient.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null);
     });
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
   useEffect(() => {
-    const onKey = (e) => {
+    function handleGlobalShortcut(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen(true);
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    }
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
   }, []);
 
   useEffect(() => {
@@ -83,9 +85,13 @@ export default function Navbar() {
           setActiveIndex(0);
         })
         .catch((err) => {
-          if (err?.name !== 'AbortError') setSuggestions({ titles: [], people: [] });
+          if (err?.name !== 'AbortError') {
+            setSuggestions({ titles: [], people: [] });
+          }
         })
-        .finally(() => setLoadingSuggest(false));
+        .finally(() => {
+          setLoadingSuggest(false);
+        });
     }, 180);
 
     return () => {
@@ -95,7 +101,10 @@ export default function Navbar() {
   }, [query]);
 
   useEffect(() => {
-    itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+    const el = itemRefs.current[activeIndex];
+    if (el) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
   }, [activeIndex]);
 
   const visibleTitles =
@@ -121,7 +130,7 @@ export default function Navbar() {
   ];
 
   function cycleTab() {
-    setModalTab((p) => (p === 'all' ? 'titles' : p === 'titles' ? 'people' : 'all'));
+    setModalTab((prev) => (prev === 'all' ? 'titles' : prev === 'titles' ? 'people' : 'all'));
     setActiveIndex(0);
   }
 
@@ -134,10 +143,10 @@ export default function Navbar() {
       cycleTab();
     } else if (e.key === 'ArrowDown' && navigableItems.length > 0) {
       e.preventDefault();
-      setActiveIndex((p) => (p + 1) % navigableItems.length);
+      setActiveIndex((prev) => (prev + 1) % navigableItems.length);
     } else if (e.key === 'ArrowUp' && navigableItems.length > 0) {
       e.preventDefault();
-      setActiveIndex((p) => (p <= 0 ? navigableItems.length - 1 : p - 1));
+      setActiveIndex((prev) => (prev <= 0 ? navigableItems.length - 1 : prev - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (navigableItems[activeIndex]) {
@@ -161,7 +170,10 @@ export default function Navbar() {
       <header className="sticky top-0 z-40 border-b border-white/10 bg-zinc-950/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <Link className="rounded-lg bg-amber-400 px-2.5 py-1 text-sm sm:text-base font-black tracking-tight text-black" href="/">
+            <Link
+              href="/"
+              className="rounded-lg bg-amber-400 px-2.5 py-1 text-sm sm:text-base font-black tracking-tight text-black"
+            >
               PopcornMoviesHub
             </Link>
             <button
@@ -174,13 +186,27 @@ export default function Navbar() {
           </div>
 
           <nav className="hidden lg:flex items-center gap-4 text-xs font-bold text-zinc-300">
-            <Link className="hover:text-amber-400" href="/bollywood-movies">Bollywood</Link>
-            <Link className="hover:text-amber-400" href="/hollywood-movies">Hollywood</Link>
-            <Link className="hover:text-amber-400" href="/south-movies">South</Link>
-            <Link className="hover:text-amber-400" href="/upcoming">Upcoming</Link>
-            <Link className="hover:text-amber-400" href="/browse">Browse</Link>
-            <Link className="hover:text-amber-400" href="/celebs">Celebs</Link>
-            <Link className="hover:text-amber-400" href="/awards">Awards</Link>
+            <Link href="/bollywood-movies" className="hover:text-amber-400">
+              Bollywood
+            </Link>
+            <Link href="/hollywood-movies" className="hover:text-amber-400">
+              Hollywood
+            </Link>
+            <Link href="/south-movies" className="hover:text-amber-400">
+              South
+            </Link>
+            <Link href="/upcoming" className="hover:text-amber-400">
+              Upcoming
+            </Link>
+            <Link href="/browse" className="hover:text-amber-400">
+              Browse
+            </Link>
+            <Link href="/celebs" className="hover:text-amber-400">
+              Celebs
+            </Link>
+            <Link href="/awards" className="hover:text-amber-400">
+              Awards
+            </Link>
           </nav>
 
           <button
@@ -188,22 +214,33 @@ export default function Navbar() {
             onClick={() => setSearchOpen(true)}
             className="flex flex-1 max-w-sm items-center justify-between gap-2 rounded-lg border border-white/15 bg-zinc-900 px-3.5 py-1.5 text-left text-xs text-zinc-400 hover:border-amber-400/60"
           >
-            <span className="truncate">{trimmedQuery || 'Search movies, series, actors...'}</span>
+            <span className="truncate">
+              {trimmedQuery || 'Search movies, series, actors...'}
+            </span>
             <kbd className="hidden sm:inline-block rounded border border-white/15 bg-zinc-950 px-1.5 py-0.5 text-[10px] font-semibold">
               Ctrl K
             </kbd>
           </button>
 
           <div className="flex items-center gap-2.5">
-            <Link className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:border-amber-400/60 hover:text-amber-400" href="/watchlist">
+            <Link
+              href="/watchlist"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:border-amber-400/60 hover:text-amber-400"
+            >
               + Watchlist
             </Link>
             {user ? (
-              <Link className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-bold text-amber-400" href="/watchlist">
+              <Link
+                href="/watchlist"
+                className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-bold text-amber-400"
+              >
                 {user.email?.split('@')[0] || 'Account'}
               </Link>
             ) : (
-              <Link className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-black hover:bg-amber-300" href="/login">
+              <Link
+                href="/login"
+                className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-black hover:bg-amber-300"
+              >
                 Sign In
               </Link>
             )}
@@ -214,43 +251,85 @@ export default function Navbar() {
           <div className="border-t border-white/10 bg-zinc-950 px-4 py-6">
             <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 sm:grid-cols-4 text-xs">
               <div className="space-y-2">
-                <p className="font-extrabold uppercase tracking-wider text-amber-400">Bollywood &amp; South</p>
+                <p className="font-extrabold uppercase tracking-wider text-amber-400">
+                  Bollywood &amp; South
+                </p>
                 <div className="flex flex-col space-y-2 text-zinc-300">
-                  <Link href="/bollywood-movies" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Bollywood Movies</Link>
-                  <Link href="/bollywood-series" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Bollywood Web Series</Link>
-                  <Link href="/south-movies" onClick="{()"> setMenuOpen(false)} className="hover:text-white">South Indian Cinema</Link>
-                  <Link href="/tv-shows" onClick="{()"> setMenuOpen(false)} className="hover:text-white">TV &amp; Reality Shows</Link>
+                  <Link href="/bollywood-movies" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Bollywood Movies
+                  </Link>
+                  <Link href="/bollywood-series" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Bollywood Web Series
+                  </Link>
+                  <Link href="/south-movies" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    South Indian Cinema
+                  </Link>
+                  <Link href="/tv-shows" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    TV &amp; Reality Shows
+                  </Link>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <p className="font-extrabold uppercase tracking-wider text-amber-400">Hollywood &amp; Global</p>
+                <p className="font-extrabold uppercase tracking-wider text-amber-400">
+                  Hollywood &amp; Global
+                </p>
                 <div className="flex flex-col space-y-2 text-zinc-300">
-                  <Link href="/hollywood-movies" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Hollywood Movies</Link>
-                  <Link href="/hollywood-series" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Hollywood Web Series</Link>
-                  <Link href="/upcoming" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Upcoming Releases</Link>
-                  <Link href="/browse" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Browse All</Link>
+                  <Link href="/hollywood-movies" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Hollywood Movies
+                  </Link>
+                  <Link href="/hollywood-series" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Hollywood Web Series
+                  </Link>
+                  <Link href="/upcoming" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Upcoming Releases
+                  </Link>
+                  <Link href="/browse" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Browse All
+                  </Link>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <p className="font-extrabold uppercase tracking-wider text-amber-400">By Year &amp; Genre</p>
+                <p className="font-extrabold uppercase tracking-wider text-amber-400">
+                  By Year &amp; Genre
+                </p>
                 <div className="flex flex-col space-y-2 text-zinc-300">
-                  <Link href="/year/2026" onClick="{()"> setMenuOpen(false)} className="hover:text-white">2026 Releases</Link>
-                  <Link href="/year/2025" onClick="{()"> setMenuOpen(false)} className="hover:text-white">2025 Releases</Link>
-                  <Link href="/genre/action" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Action</Link>
-                  <Link href="/genre/thriller" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Thriller</Link>
-                  <Link href="/genre/horror" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Horror</Link>
-                  <Link href="/genre/comedy" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Comedy</Link>
+                  <Link href="/year/2026" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    2026 Releases
+                  </Link>
+                  <Link href="/year/2025" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    2025 Releases
+                  </Link>
+                  <Link href="/genre/action" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Action
+                  </Link>
+                  <Link href="/genre/thriller" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Thriller
+                  </Link>
+                  <Link href="/genre/horror" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Horror
+                  </Link>
+                  <Link href="/genre/comedy" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Comedy
+                  </Link>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <p className="font-extrabold uppercase tracking-wider text-amber-400">More</p>
+                <p className="font-extrabold uppercase tracking-wider text-amber-400">
+                  More
+                </p>
                 <div className="flex flex-col space-y-2 text-zinc-300">
-                  <Link href="/celebs" onClick="{()"> setMenuOpen(false)} className="hover:text-white">Celebrities &amp; Directors</Link>
-                  <Link href="/awards" onClick="{()"> setMenuOpen(false)} className="hover:text-white">2026 Awards Winners</Link>
-                  <Link href="/watchlist" onClick="{()"> setMenuOpen(false)} className="hover:text-white">My Watchlist</Link>
+                  <Link href="/celebs" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    Celebrities &amp; Directors
+                  </Link>
+                  <Link href="/awards" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    2026 Awards Winners
+                  </Link>
+                  <Link href="/watchlist" onClick={() => setMenuOpen(false)} className="hover:text-white">
+                    My Watchlist
+                  </Link>
                 </div>
               </div>
             </div>
@@ -355,7 +434,9 @@ export default function Navbar() {
                   <p className="text-xs text-zinc-400">
                     No instant matches for &ldquo;{trimmedQuery}&rdquo;.
                   </p>
-                  <Link href="{`/search?q=${encodeURIComponent(trimmedQuery)}`}" onClick="{()"> setSearchOpen(false)}
+                  <Link
+                    href={`/search?q=${encodeURIComponent(trimmedQuery)}`}
+                    onClick={() => setSearchOpen(false)}
                     className="inline-block rounded-lg bg-amber-400 px-4 py-2 text-xs font-extrabold text-black"
                   >
                     Open Full Search Page
@@ -364,7 +445,9 @@ export default function Navbar() {
               ) : (
                 <div className="p-2 space-y-2">
                   {visibleTitles.map((item, idx) => (
-                    <Link key="{item.id}" ref="{(el)"> {
+                    <Link
+                      key={item.id}
+                      ref={(el) => {
                         itemRefs.current[idx] = el;
                       }}
                       href={item.href}
@@ -379,7 +462,11 @@ export default function Navbar() {
                     >
                       <div className="h-12 w-9 shrink-0 overflow-hidden rounded bg-zinc-800">
                         {item.poster && (
-                          <img src={item.poster} alt={item.title} className="h-full w-full object-cover" />
+                          <img
+                            src={item.poster}
+                            alt={item.title}
+                            className="h-full w-full object-cover"
+                          />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -395,7 +482,9 @@ export default function Navbar() {
                   {visiblePeople.map((person, pIdx) => {
                     const flatIdx = visibleTitles.length + pIdx;
                     return (
-                      <Link key="{`p-${person.id}`}" ref="{(el)"> {
+                      <Link
+                        key={`p-${person.id}`}
+                        ref={(el) => {
                           itemRefs.current[flatIdx] = el;
                         }}
                         href={`/person/${toPersonSlug(person.name, person.id)}`}
@@ -410,7 +499,11 @@ export default function Navbar() {
                       >
                         <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-zinc-800">
                           {person.profilePath && (
-                            <img src={person.profilePath} alt={person.name} className="h-full w-full object-cover" />
+                            <img
+                              src={person.profilePath}
+                              alt={person.name}
+                              className="h-full w-full object-cover"
+                            />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">

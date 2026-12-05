@@ -4,13 +4,14 @@ import BrowseHubClient from '../../components/BrowseHubClient';
 export const revalidate = 3600;
 
 export const metadata = {
-  title: 'Browse All — Bollywood, Hollywood, South, Animated, Comedy & Horror | PopcornMoviesHub',
+  title: 'Discover Movies, Web Series & TV Shows | PopcornMoviesHub',
   description:
-    'Browse the complete PopcornMoviesHub catalog across Bollywood, Hollywood, South Indian, Animated, Comedy, Horror, and upcoming releases filtered by year, type, and ratings.',
+    'Explore Bollywood, Hollywood, South Indian, Animated, Comedy, Horror, and upcoming releases filtered by year, type, and ratings.',
 };
 
-export default async function BrowseAllPage() {
+export default async function BrowseAllPage({ searchParams }) {
+  const resolvedParams = (await searchParams) || {};
   const allItems = await getHubCatalog({ industry: 'all', mediaType: 'all' });
 
-  return <BrowseHubClient items={allItems} />;
+  return <BrowseHubClient items={allItems} initialParams={resolvedParams} />;
 }

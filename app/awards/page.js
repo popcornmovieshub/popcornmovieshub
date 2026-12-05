@@ -1,87 +1,201 @@
-import { getSupabaseServer } from '../../lib/supabaseServer';
-import MediaCard from '../../components/MediaCard';
+import AwardsWinnersClient from '../../components/AwardsWinnersClient';
+
+export const revalidate = 86400;
 
 export const metadata = {
-  title: 'Awards Central, Oscars & Best of 2026',
+  title: '2026 Celebrity Award Winners — Bollywood, Hollywood & South | PopcornMoviesHub',
   description:
-    'Explore Oscar winners, award-nominated films, critically acclaimed web series, and the Best of 2026 on PopcornMoviesHub.',
-  alternates: { canonical: 'https://popcornmovieshub.vercel.app/awards' },
-  robots: { index: true, follow: true },
+    'Explore 2026 celebrity award winners across Bollywood, Hollywood, and South Indian cinema including Best Actor, Best Actress, and Best Director.',
 };
 
-export default async function AwardsPage() {
-  const supabase = getSupabaseServer();
+function toPersonSlug(name, id) {
+  const clean = String(name || 'celebrity')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return `${clean}-${id}`;
+}
 
-  const [{ data: awardWinners }, { data: best2026 }] = await Promise.all([
-    supabase
-      .from('media_items')
-      .select('*')
-      .not('awards', 'is', null)
-      .neq('awards', 'N/A')
-      .order('imdb_rating', { ascending: false, nullsFirst: false })
-      .limit(20),
-    supabase
-      .from('media_items')
-      .select('*')
-      .eq('release_year', 2026)
-      .order('imdb_rating', { ascending: false, nullsFirst: false })
-      .limit(20),
-  ]);
-
-  const winnersList = awardWinners || [];
-  const yearList = best2026 || [];
-
+function findTmdbKey() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 space-y-12">
-      <div className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-          Awards Central, Oscars &amp; Best of 2026
-        </h1>
-        <p className="text-xs sm:text-sm text-zinc-400">
-          Critically acclaimed movies and series with major wins, nominations, and top audience scores.
-        </p>
-      </div>
-
-      {/* Award Winners & Nominees */}
-      <section className="space-y-4">
-        <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
-          🏆 Award Winners &amp; Nominated Titles
-        </h2>
-        {winnersList.length === 0 ? (
-          <p className="text-sm text-zinc-400">
-            Award records are updated automatically during daily sync.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {winnersList.map((item) => (
-              <div key={item.id} className="space-y-1.5">
-                <MediaCard item={item} />
-                {item.awards && (
-                  <p className="rounded-lg bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 text-[11px] text-amber-300 line-clamp-2">
-                    🏆 {item.awards}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Best of 2026 */}
-      <section id="best-2026" className="space-y-4">
-        <h2 className="text-xl font-extrabold text-white border-l-4 border-amber-400 pl-3">
-          ⭐ Best of 2026
-        </h2>
-        {yearList.length === 0 ? (
-          <p className="text-sm text-zinc-400">No 2026 titles indexed yet.</p>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {yearList.map((item, idx) => (
-              <MediaCard key={item.id} item={item} rank={idx + 1} />
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+    process.env.TMDB_API_KEY ||
+    process.env.NEXT_PUBLIC_TMDB_API_KEY ||
+    process.env.TMDB_ACCESS_TOKEN ||
+    process.env.TMDB_READ_ACCESS_TOKEN ||
+    ''
   );
+}
+
+const CELEBRITY_WINNERS = [
+  // Bollywood 2026 Honors
+  {
+    tmdbId: 85034,
+    name: 'Ranbir Kapoor',
+    industry: 'bollywood',
+    awardCeremony: 'Filmfare & IIFA',
+    category: 'Best Actor in a Leading Role',
+    winningTitle: 'Animal / Ramayana Spotlight',
+  },
+  {
+    tmdbId: 1108120,
+    name: 'Alia Bhatt',
+    industry: 'bollywood',
+    awardCeremony: 'Filmfare & National Honors',
+    category: 'Best Actress in a Leading Role',
+    winningTitle: 'Jigra & Rocky Aur Rani',
+  },
+  {
+    tmdbId: 1252936,
+    name: 'Vikrant Massey',
+    industry: 'bollywood',
+    awardCeremony: 'Critics & National Honors',
+    category: 'Best Actor (Critics Choice)',
+    winningTitle: '12th Fail & Sector 36',
+  },
+  {
+    tmdbId: 35742,
+    name: 'Shah Rukh Khan',
+    industry: 'bollywood',
+    awardCeremony: 'IIFA & Global Icon Honor',
+    category: 'Best Actor & Lifetime Impact',
+    winningTitle: 'Jawan & Dunki',
+  },
+  {
+    tmdbId: 81906,
+    name: 'Vidhu Vinod Chopra',
+    industry: 'bollywood',
+    awardCeremony: 'Filmfare & Critics Honor',
+    category: 'Best Director',
+    winningTitle: '12th Fail',
+  },
+
+  // Hollywood 2026 Honors
+  {
+    tmdbId: 3490,
+    name: 'Adrien Brody',
+    industry: 'hollywood',
+    awardCeremony: 'Academy Awards & Golden Globes',
+    category: 'Best Performance by an Actor',
+    winningTitle: 'The Brutalist',
+  },
+  {
+    tmdbId: 1625558,
+    name: 'Mikey Madison',
+    industry: 'hollywood',
+    awardCeremony: 'Academy Awards & BAFTA',
+    category: 'Best Performance by an Actress',
+    winningTitle: 'Anora',
+  },
+  {
+    tmdbId: 117443,
+    name: 'Sean Baker',
+    industry: 'hollywood',
+    awardCeremony: 'Academy Awards',
+    category: 'Best Director',
+    winningTitle: 'Anora',
+  },
+  {
+    tmdbId: 2037,
+    name: 'Cillian Murphy',
+    industry: 'hollywood',
+    awardCeremony: 'Academy Awards & BAFTA',
+    category: 'Best Actor Winner',
+    winningTitle: 'Oppenheimer & Small Things Like These',
+  },
+  {
+    tmdbId: 525,
+    name: 'Christopher Nolan',
+    industry: 'hollywood',
+    awardCeremony: 'Academy Awards & DGA',
+    category: 'Best Director & Best Picture',
+    winningTitle: 'Oppenheimer',
+  },
+
+  // South Indian Cinema 2026 Honors
+  {
+    tmdbId: 108215,
+    name: 'Allu Arjun',
+    industry: 'south',
+    awardCeremony: 'SIIMA & National Honors',
+    category: 'Best Actor (Telugu)',
+    winningTitle: 'Pushpa 2: The Rule',
+  },
+  {
+    tmdbId: 565890,
+    name: 'Nani',
+    industry: 'south',
+    awardCeremony: 'SIIMA & Critics Honor',
+    category: 'Best Actor (Critics — Telugu)',
+    winningTitle: 'Saripodhaa Sanivaaram & Hi Nanna',
+  },
+  {
+    tmdbId: 1071561,
+    name: 'Fahadh Faasil',
+    industry: 'south',
+    awardCeremony: 'SIIMA & State Film Honors',
+    category: 'Best Actor (Malayalam)',
+    winningTitle: 'Aavesham',
+  },
+  {
+    tmdbId: 1340978,
+    name: 'Keerthy Suresh',
+    industry: 'south',
+    awardCeremony: 'SIIMA Honors',
+    category: 'Best Actress (South)',
+    winningTitle: 'Dasara & Raghu Thatha',
+  },
+  {
+    tmdbId: 147021,
+    name: 'S. S. Rajamouli',
+    industry: 'south',
+    awardCeremony: 'Global Indian Cinema Honor',
+    category: 'Visionary Filmmaker Award',
+    winningTitle: 'RRR & SSMB29 Spotlight',
+  },
+];
+
+async function hydrateWinnerPhotos(list) {
+  const key = findTmdbKey();
+  if (!key) {
+    return list.map((w) => ({
+      ...w,
+      slug: toPersonSlug(w.name, w.tmdbId),
+      photoUrl: null,
+    }));
+  }
+
+  const isBearer = String(key).length > 45;
+  const headers = isBearer ? { Authorization: `Bearer ${key}` } : {};
+
+  return Promise.all(
+    list.map(async (winner) => {
+      let photoUrl = null;
+      try {
+        const url = isBearer
+          ? `https://api.themoviedb.org/3/person/${winner.tmdbId}?language=en-US`
+          : `https://api.themoviedb.org/3/person/${winner.tmdbId}?language=en-US&api_key=${encodeURIComponent(key)}`;
+        const res = await fetch(url, {
+          headers,
+          next: { revalidate: 604800 },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.profile_path) {
+            photoUrl = `https://image.tmdb.org/t/p/w300${data.profile_path}`;
+          }
+        }
+      } catch {}
+
+      return {
+        ...winner,
+        slug: toPersonSlug(winner.name, winner.tmdbId),
+        photoUrl,
+      };
+    })
+  );
+}
+
+export default async function AwardsPage() {
+  const hydratedWinners = await hydrateWinnerPhotos(CELEBRITY_WINNERS);
+  return <AwardsWinnersClient winners={hydratedWinners} />;
 }

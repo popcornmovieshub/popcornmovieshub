@@ -6,6 +6,11 @@ import {
   getTodayIstIso,
   normalizeMediaCard,
 } from '../lib/catalogQueries';
+import BornTodaySection from '../components/BornTodaySection';
+import HeroSlider from '../components/HeroSlider';
+
+export const revalidate = 3600;
+
 function toPersonSlug(name, id) {
   const clean = String(name || 'celebrity')
     .toLowerCase()
@@ -13,9 +18,19 @@ function toPersonSlug(name, id) {
     .replace(/(^-|-$)/g, '');
   return `${clean}-${id}`;
 }
-import BornTodaySection from '../components/BornTodaySection';
 
-export const revalidate = 3600;
+function parseJsonArray(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
 function resolvePoster(item) {
   const raw = item?.poster_url || item?.poster_path;
@@ -24,11 +39,10 @@ function resolvePoster(item) {
   return `https://image.tmdb.org/t/p/w500${raw.startsWith('/') ? '' : '/'}${raw}`;
 }
 
-function resolveBackdrop(item) {
-  const raw = item?.backdrop_path || item?.poster_url || item?.poster_path;
-  if (!raw) return null;
-  if (raw.startsWith('http')) return raw;
-  return `https://image.tmdb.org/t/p/original${raw.startsWith('/') ? '' : '/'}${raw}`;
+function resolveProfileImg(path) {
+  if (!path) return null;
+  if (path.startsWith('http')) return path;
+  return `https://image.tmdb.org/t/p/w300${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
 function formatShortDate(isoDate) {
@@ -43,18 +57,53 @@ function formatShortDate(isoDate) {
   }).format(d);
 }
 
+async function fetchTmdbPopularPeopleFallback(limit = 6) {
+  const key =
+    process.env.TMDB_API_KEY ||
+    process.env.NEXT_PUBLIC_TMDB_API_KEY ||
+    process.env.TMDB_ACCESS_TOKEN ||
+    process.env.TMDB_READ_ACCESS_TOKEN ||
+    '';
+  if (!key) return [];
+
+  try {
+    const isBearer = String(key).length > 45;
+    const url = isBearer
+      ? 'https://api.themoviedb.org/3/person/popular?language=en-US&page=1'
+      : `https://api.themoviedb.org/3/person/popular?language=en-US&page=1&api_key=${encodeURIComponent(key)}`;
+    const res = await fetch(url, {
+      headers: isBearer ? { Authorization: `Bearer ${key}` } : {},
+      next: { revalidate: 86400 },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data?.results || [])
+      .filter((p) => p?.id && p?.name && p?.profile_path)
+      .slice(0, limit)
+      .map((p) => ({
+        id: Number(p.id),
+        name: p.name,
+        profilePath: p.profile_path,
+        roleLabel: p.known_for_department || 'Actor',
+        knownFor: p.known_for?.[0]?.title || p.known_for?.[0]?.name || '',
+      }));
+  } catch {
+    return [];
+  }
+}
+
 async function getHomepageExtras() {
   const supabase = getSupabaseServer();
   const todayIst = getTodayIstIso();
 
-  const { data } = await supabase
-    .from('media_items')
-    .select('*')
-    .order('popularity', { ascending: false, nullsFirst: false })
-    .limit(150);
+  const [{ data: mediaRows }, { data: celebRows }] = await Promise.all([
+    supabase.from('media_items').select('*').limit(300),
+    supabase.from('celebrities').select('*').limit(30),
+  ]);
 
-  const rows = Array.isArray(data) ? data : [];
+  const rows = Array.isArray(mediaRows) ? mediaRows : [];
 
+  // 1. Extract TV & Reality Shows
   const realityKeywords = [
     'bigg boss',
     'khatron ke khiladi',
@@ -72,12 +121,12 @@ async function getHomepageExtras() {
 
   const tvShows = rows
     .filter((row) => {
-      if (!row?.slug || !row?.title) return false;
+      if (!row?.slug || !(row?.title || row?.name)) return false;
       const t = String(row.media_type || '').toLowerCase();
-      const genres = Array.isArray(row.genres)
-        ? row.genres.map((g) => String(typeof g === 'string' ? g : g?.name || '').toLowerCase())
-        : [];
-      const titleLower = String(row.title).toLowerCase();
+      const genres = parseJsonArray(row.genres).map((g) =>
+        String(typeof g === 'string' ? g : g?.name || '').toLowerCase()
+      );
+      const titleLower = String(row.title || row.name || '').toLowerCase();
       return (
         ['tv_show', 'reality', 'talk', 'news'].includes(t) ||
         genres.includes('reality') ||
@@ -86,59 +135,99 @@ async function getHomepageExtras() {
       );
     })
     .map((row) => normalizeMediaCard(row, todayIst))
+    .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 6);
 
+  // 2. Build Popular Celebrities (from celebrities table + cast_data/crew_data + TMDB fallback)
   const starMap = new Map();
-  for (const row of rows.slice(0, 80)) {
-    const popWeight = Number(row.popularity || 1);
-    const castList = Array.isArray(row.cast_data) ? row.cast_data.slice(0, 8) : [];
-    const crewList = Array.isArray(row.crew_data)
-      ? row.crew_data.filter((c) => c?.job === 'Director').slice(0, 2)
-      : [];
+
+  if (Array.isArray(celebRows)) {
+    for (const c of celebRows) {
+      const pid = Number(c.tmdb_id || c.person_id || c.id);
+      const img = c.profile_path || c.profile_url || c.image_url;
+      if (!pid || !c.name || !img) continue;
+      starMap.set(pid, {
+        id: pid,
+        name: c.name,
+        profilePath: img,
+        roleLabel: c.known_for_department || c.department || 'Celebrity',
+        knownFor: c.known_for || '',
+        score: Number(c.popularity || 50),
+      });
+    }
+  }
+
+  for (const row of rows) {
+    const popWeight = Number(row.popularity || row.vote_count || 1);
+    const castList = parseJsonArray(row.cast_data || row.cast).slice(0, 8);
+    const crewList = parseJsonArray(row.crew_data || row.crew)
+      .filter((c) => c?.job === 'Director')
+      .slice(0, 2);
 
     for (const c of castList) {
-      if (!c?.id || !c?.name || !c?.profile_path) continue;
-      const existing = starMap.get(c.id);
+      const pid = Number(c?.id || c?.person_id);
+      const img = c?.profile_path || c?.profile_url;
+      if (!pid || !c?.name || !img) continue;
+      const existing = starMap.get(pid);
       if (existing) {
         existing.score += popWeight;
       } else {
-        starMap.set(c.id, {
-          id: Number(c.id),
+        starMap.set(pid, {
+          id: pid,
           name: c.name,
-          profilePath: c.profile_path,
+          profilePath: img,
           roleLabel: 'Actor',
-          knownFor: row.title || '',
+          knownFor: row.title || row.name || '',
           score: popWeight,
         });
       }
     }
 
     for (const d of crewList) {
-      if (!d?.id || !d?.name || !d?.profile_path) continue;
-      const existing = starMap.get(d.id);
+      const pid = Number(d?.id || d?.person_id);
+      const img = d?.profile_path || d?.profile_url;
+      if (!pid || !d?.name || !img) continue;
+      const existing = starMap.get(pid);
       if (existing) {
         existing.score += popWeight * 0.8;
       } else {
-        starMap.set(d.id, {
-          id: Number(d.id),
+        starMap.set(pid, {
+          id: pid,
           name: d.name,
-          profilePath: d.profile_path,
+          profilePath: img,
           roleLabel: 'Director',
-          knownFor: row.title || '',
+          knownFor: row.title || row.name || '',
           score: popWeight * 0.8,
         });
       }
     }
   }
 
-  const popularStars = Array.from(starMap.values())
+  let popularStars = Array.from(starMap.values())
     .sort((a, b) => b.score - a.score)
     .slice(0, 6);
+
+  if (popularStars.length < 6) {
+    const fallbackStars = await fetchTmdbPopularPeopleFallback(6);
+    for (const fs of fallbackStars) {
+      if (popularStars.length >= 6) break;
+      if (!popularStars.some((s) => s.id === fs.id)) {
+        popularStars.push(fs);
+      }
+    }
+  }
 
   return { tvShows, popularStars };
 }
 
-function MediaRowSection({ title, subtitle, href, linkLabel = 'View All', items = [], isUpcomingRow = false }) {
+function MediaRowSection({
+  title,
+  subtitle,
+  href,
+  linkLabel = 'View All',
+  items = [],
+  isUpcomingRow = false,
+}) {
   if (!items || items.length === 0) return null;
 
   return (
@@ -250,131 +339,17 @@ export default async function HomePage() {
     .sort((a, b) => Number(b.popularity || 0) - Number(a.popularity || 0))
     .slice(0, 6);
 
-  const featured = trendingReleased[0] || bollywoodMovies[0] || hollywoodMovies[0] || null;
-  const upNext = trendingReleased.slice(1, 4);
-  const heroBackdrop = featured ? resolveBackdrop(featured) : null;
-  const heroPoster = featured ? resolvePoster(featured) : null;
+  const sliderItems =
+    trendingReleased.length > 0
+      ? trendingReleased.slice(0, 6)
+      : [...bollywoodMovies, ...hollywoodMovies].slice(0, 6);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8 pb-16 space-y-12">
-      {/* 1. Hero Spotlight + Up Next */}
-      {featured && (
-        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 lg:col-span-8 min-h-[340px] sm:min-h-[420px] flex items-end">
-            {heroBackdrop && (
-              <img
-                src={heroBackdrop}
-                alt={featured.title}
-                className="absolute inset-0 h-full w-full object-cover opacity-55"
-              />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/75 to-transparent" />
+      {/* 1. Top Interactive Hero Slider + Up Next */}
+      <HeroSlider slides={sliderItems} />
 
-            <div className="relative z-10 flex w-full items-end gap-4 sm:gap-6 p-5 sm:p-8">
-              {heroPoster && (
-                <img
-                  src={heroPoster}
-                  alt={featured.title}
-                  className="hidden sm:block h-44 w-30 shrink-0 rounded-xl border border-white/15 object-cover shadow-2xl"
-                />
-              )}
-
-              <div className="space-y-3 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-black">
-                    Trending Now
-                  </span>
-                  {featured.displayRating && (
-                    <span className="rounded-md bg-black/80 border border-white/15 px-2.5 py-0.5 text-xs font-bold text-amber-400">
-                      ★ {featured.displayRating.toFixed(1)} {featured.ratingSource}
-                    </span>
-                  )}
-                  <span className="text-xs font-semibold text-zinc-300">
-                    {featured.release_year || ''} •{' '}
-                    {featured.media_type === 'tv' ? 'Web Series' : 'Movie'}
-                  </span>
-                </div>
-
-                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
-                  {featured.title}
-                </h1>
-
-                {featured.genres?.length > 0 && (
-                  <p className="text-xs text-zinc-300">
-                    {featured.genres.slice(0, 3).join(' • ')}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Link
-                    href={`/title/${featured.slug}`}
-                    className="rounded-xl bg-amber-400 px-5 py-2.5 text-xs sm:text-sm font-extrabold text-black hover:bg-amber-300 transition-colors"
-                  >
-                    View Details & Where to Watch
-                  </Link>
-                  <Link
-                    href="/browse"
-                    className="rounded-xl border border-white/20 bg-black/60 px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:border-amber-400 transition-colors"
-                  >
-                    Explore All Titles
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/70 p-5 lg:col-span-4 flex flex-col justify-between space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-amber-400 uppercase tracking-wider">
-                Up Next
-              </h2>
-              <Link href="/browse" className="text-xs font-bold text-zinc-400 hover:text-white">
-                Browse All →
-              </Link>
-            </div>
-
-            <div className="space-y-3">
-              {upNext.map((item) => {
-                const thumb = resolvePoster(item);
-                return (
-                  <Link
-                    key={`upnext-${item.id}`}
-                    href={`/title/${item.slug}`}
-                    className="group flex items-center gap-3.5 rounded-xl border border-white/5 bg-zinc-950/70 p-2.5 hover:border-amber-400/50 transition-colors"
-                  >
-                    <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-800">
-                      {thumb && (
-                        <img
-                          src={thumb}
-                          alt={item.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
-                        {item.title}
-                      </h3>
-                      <p className="text-[11px] text-zinc-400">
-                        {item.release_year || ''} •{' '}
-                        {item.media_type === 'tv' ? 'Web Series' : 'Movie'}
-                      </p>
-                      {item.displayRating && (
-                        <span className="inline-block text-[11px] font-bold text-amber-400">
-                          ★ {item.displayRating.toFixed(1)}
-                        </span>
-                      )}
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 2. Trending Now */}
+      {/* 2. Trending Now (Released Only) */}
       <MediaRowSection
         title="Trending Now"
         subtitle="Released movies & web series trending with audiences right now"
@@ -438,12 +413,12 @@ export default async function HomePage() {
         isUpcomingRow
       />
 
-      {/* 9. Popular Stars & Directors */}
+      {/* 9. Popular Celebrities (Clean — NO "12 Credits" badge) */}
       {extras.popularStars.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
-              Popular Stars & Directors
+              Popular Celebrities
             </h2>
             <Link
               href="/celebs"
@@ -457,35 +432,40 @@ export default async function HomePage() {
           </div>
 
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
-            {extras.popularStars.map((star) => (
-              <Link
-                key={`star-${star.id}`}
-                href={`/person/${toPersonSlug(star.name, star.id)}`}
-                className="group flex flex-col items-center text-center rounded-2xl border border-white/10 bg-zinc-900/60 p-4 hover:border-amber-400/60 transition-all"
-              >
-                <div className="h-24 w-24 sm:h-28 sm:w-28 overflow-hidden rounded-full border-2 border-white/15 group-hover:border-amber-400 transition-colors bg-zinc-800 shadow-lg">
-                  <img
-                    src={`https://image.tmdb.org/t/p/w300${star.profilePath}`}
-                    alt={star.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-                <div className="mt-3 space-y-1 w-full">
-                  <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
-                    {star.name}
-                  </h3>
-                  <p className="text-[11px] font-semibold text-amber-400">
-                    {star.roleLabel}
-                  </p>
-                  {star.knownFor && (
-                    <p className="text-[11px] text-zinc-400 line-clamp-1">
-                      {star.knownFor}
+            {extras.popularStars.map((star) => {
+              const avatar = resolveProfileImg(star.profilePath);
+              return (
+                <Link
+                  key={`star-${star.id}`}
+                  href={`/person/${toPersonSlug(star.name, star.id)}`}
+                  className="group flex flex-col items-center text-center rounded-2xl border border-white/10 bg-zinc-900/60 p-4 hover:border-amber-400/60 transition-all"
+                >
+                  <div className="h-24 w-24 sm:h-28 sm:w-28 overflow-hidden rounded-full border-2 border-white/15 group-hover:border-amber-400 transition-colors bg-zinc-800 shadow-lg">
+                    {avatar && (
+                      <img
+                        src={avatar}
+                        alt={star.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    )}
+                  </div>
+                  <div className="mt-3 space-y-1 w-full">
+                    <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
+                      {star.name}
+                    </h3>
+                    <p className="text-[11px] font-semibold text-amber-400">
+                      {star.roleLabel}
                     </p>
-                  )}
-                </div>
-              </Link>
-            ))}
+                    {star.knownFor && (
+                      <p className="text-[11px] text-zinc-400 line-clamp-1">
+                        {star.knownFor}
+                      </p>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </section>
       )}

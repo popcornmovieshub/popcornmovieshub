@@ -6,7 +6,13 @@ import {
   getTodayIstIso,
   normalizeMediaCard,
 } from '../lib/catalogQueries';
-import { toPersonSlug } from '../lib/bornToday';
+function toPersonSlug(name, id) {
+  const clean = String(name || 'celebrity')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return `${clean}-${id}`;
+}
 import BornTodaySection from '../components/BornTodaySection';
 
 export const revalidate = 3600;

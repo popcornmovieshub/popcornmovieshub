@@ -13,7 +13,7 @@ const SOUTH_LANGS = [
   { code: 'kn', label: 'Kannada' },
 ];
 
-const UPCOMING_INDUSTRIES = [
+const INDUSTRY_TABS = [
   { code: 'all', label: 'All Industries' },
   { code: 'bollywood', label: 'Bollywood' },
   { code: 'hollywood', label: 'Hollywood' },
@@ -44,16 +44,19 @@ export default function IndustryHubClient({
   title,
   description,
   items = [],
-  mode = 'standard', // 'standard' | 'south' | 'upcoming'
+  mode = 'standard', // 'standard' | 'south' | 'upcoming' | 'catalog'
   initialYear = 'all',
   initialGenre = 'all',
+  hideYearDropdown = false,
+  hideGenreDropdown = false,
+  quickLinks = [],
 }) {
   const [selectedIndustry, setSelectedIndustry] = useState('all');
   const [selectedLang, setSelectedLang] = useState('all');
-  const [selectedType, setSelectedType] = useState('all'); // for south & upcoming
+  const [selectedType, setSelectedType] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState(
-    mode === 'upcoming' ? 'upcoming' : 'released'
-  ); // 'released' | 'upcoming' | 'all'
+    mode === 'upcoming' ? 'upcoming' : mode === 'catalog' ? 'all' : 'released'
+  );
   const [selectedYear, setSelectedYear] = useState(String(initialYear || 'all'));
   const [selectedGenre, setSelectedGenre] = useState(String(initialGenre || 'all'));
   const [sortBy, setSortBy] = useState(
@@ -61,7 +64,6 @@ export default function IndustryHubClient({
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
-  // Extract dynamic available years & genres from real catalog items
   const availableYears = useMemo(() => {
     const yearsSet = new Set();
     for (const item of items) {
@@ -94,6 +96,15 @@ export default function IndustryHubClient({
         if (selectedType !== 'all' && item.media_type !== selectedType) {
           return false;
         }
+      } else if (mode === 'catalog') {
+        if (selectedIndustry !== 'all' && item.industry !== selectedIndustry) {
+          return false;
+        }
+        if (selectedType !== 'all' && item.media_type !== selectedType) {
+          return false;
+        }
+        if (selectedStatus === 'released' && item.isUpcoming) return false;
+        if (selectedStatus === 'upcoming' && !item.isUpcoming) return false;
       } else {
         if (selectedStatus === 'released' && item.isUpcoming) return false;
         if (selectedStatus === 'upcoming' && !item.isUpcoming) return false;
@@ -161,9 +172,11 @@ export default function IndustryHubClient({
     setSelectedIndustry('all');
     setSelectedLang('all');
     setSelectedType('all');
-    setSelectedStatus(mode === 'upcoming' ? 'upcoming' : 'released');
-    setSelectedYear('all');
-    setSelectedGenre('all');
+    setSelectedStatus(
+      mode === 'upcoming' ? 'upcoming' : mode === 'catalog' ? 'all' : 'released'
+    );
+    setSelectedYear(hideYearDropdown ? String(initialYear || 'all') : 'all');
+    setSelectedGenre(hideGenreDropdown ? String(initialGenre || 'all') : 'all');
     setSortBy(mode === 'upcoming' ? 'release_asc' : 'popularity');
     setVisibleCount(PAGE_SIZE);
   }
@@ -184,7 +197,26 @@ export default function IndustryHubClient({
           </p>
         </div>
 
-        {/* Mode-Specific Quick Pills */}
+        {/* Optional Quick Navigation Pills (e.g. Other Years or Other Genres) */}
+        {Array.isArray(quickLinks) && quickLinks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {quickLinks.map((ql) => (
+              <Link
+                key={ql.href}
+                href={ql.href}
+                className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
+                  ql.active
+                    ? 'bg-amber-400 text-black'
+                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-amber-400/50 hover:text-white'
+                }`}
+              >
+                {ql.label}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {/* South Sub-Languages Pills */}
         {mode === 'south' && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {SOUTH_LANGS.map((lang) => (
@@ -231,9 +263,10 @@ export default function IndustryHubClient({
           </div>
         )}
 
-        {mode === 'upcoming' && (
+        {/* Upcoming & Catalog (Year/Genre) Industry + Type Pills */}
+        {(mode === 'upcoming' || mode === 'catalog') && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            {UPCOMING_INDUSTRIES.map((ind) => (
+            {INDUSTRY_TABS.map((ind) => (
               <button
                 key={ind.code}
                 type="button"
@@ -288,43 +321,47 @@ export default function IndustryHubClient({
               }}
               className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
             >
+              <option value="all">All (Released + Upcoming)</option>
               <option value="released">Released Only</option>
               <option value="upcoming">Upcoming</option>
-              <option value="all">All (Released + Upcoming)</option>
             </select>
           )}
 
-          <select
-            value={selectedYear}
-            onChange={(e) => {
-              setSelectedYear(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-          >
-            <option value="all">All Years</option>
-            {availableYears.map((yr) => (
-              <option key={yr} value={yr}>
-                {yr}
-              </option>
-            ))}
-          </select>
+          {!hideYearDropdown && (
+            <select
+              value={selectedYear}
+              onChange={(e) => {
+                setSelectedYear(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+            >
+              <option value="all">All Years</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          )}
 
-          <select
-            value={selectedGenre}
-            onChange={(e) => {
-              setSelectedGenre(e.target.value);
-              setVisibleCount(PAGE_SIZE);
-            }}
-            className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-          >
-            <option value="all">All Genres</option>
-            {availableGenres.map((genre) => (
-              <option key={genre} value={genre}>
-                {genre}
-              </option>
-            ))}
-          </select>
+          {!hideGenreDropdown && (
+            <select
+              value={selectedGenre}
+              onChange={(e) => {
+                setSelectedGenre(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+            >
+              <option value="all">All Genres</option>
+              {availableGenres.map((genre) => (
+                <option key={genre} value={genre}>
+                  {genre}
+                </option>
+              ))}
+            </select>
+          )}
 
           <select
             value={sortBy}
@@ -367,7 +404,7 @@ export default function IndustryHubClient({
         <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-10 text-center space-y-3">
           <h2 className="text-lg font-bold text-white">No matching titles found</h2>
           <p className="text-xs sm:text-sm text-zinc-400">
-            Try switching filters or clicking Reset to view all available titles in this hub.
+            Try switching filters or clicking Reset to view all available titles.
           </p>
           <button
             type="button"
@@ -402,7 +439,6 @@ export default function IndustryHubClient({
                       </div>
                     )}
 
-                    {/* Top-Right Smart Badge: Release Date for Upcoming, Verified Rating for Released */}
                     {item.isUpcoming ? (
                       <span className="absolute top-2 right-2 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
                         {formatShortReleaseDate(item.release_date)}
@@ -434,7 +470,6 @@ export default function IndustryHubClient({
             })}
           </div>
 
-          {/* Clean Load More Button (No ugly "557 remaining" count) */}
           {hasMore && (
             <div className="flex justify-center pt-2">
               <button

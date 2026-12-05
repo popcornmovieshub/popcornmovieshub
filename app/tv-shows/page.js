@@ -1,67 +1,24 @@
-import { getSupabaseServer } from '../../lib/supabaseServer';
-import CatalogHub from '../../components/CatalogHub';
+import { getHubCatalog } from '../../lib/catalogQueries';
+import IndustryHubClient from '../../components/IndustryHubClient';
 
 export const revalidate = 3600;
 
-const TV_REALITY_KEYWORDS = ['reality', 'talk', 'news', 'game show', 'soap', 'documentary'];
-
-function isTvOrRealityShow(item) {
-  const t = String(item?.media_type || '').toLowerCase().trim();
-  if (t === 'tv_show' || t === 'reality') return true;
-
-  const isSeriesType =
-    Number(item?.seasons_count || 0) > 0 ||
-    t === 'tv' ||
-    t === 'series' ||
-    t === 'web_series' ||
-    t === 'show';
-
-  if (!isSeriesType) return false;
-
-  const list = Array.isArray(item?.genres)
-    ? item.genres.map((g) => (typeof g === 'string' ? g : g?.name || ''))
-    : typeof item?.genres === 'string'
-    ? item.genres.split(',')
-    : [];
-  return list.some((g) => TV_REALITY_KEYWORDS.some((kw) => g.toLowerCase().includes(kw)));
-}
-
 export const metadata = {
-  title: 'TV & Reality Shows 2026 & 2025 — Bigg Boss, Khatron Ke Khiladi & Non-Fiction | PopcornMoviesHub',
+  title: 'TV Shows, Daily Serials & Reality Shows | PopcornMoviesHub',
   description:
-    'Browse popular Indian and international TV shows, reality competitions, talk shows, and non-fiction series with episode guides and ratings.',
-  alternates: { canonical: 'https://popcornmovieshub.vercel.app/tv-shows' },
-  robots: { index: true, follow: true },
+    'Explore popular Hindi and international TV shows, daily soap serials, reality competitions, and talk shows with episode guides and ratings.',
 };
 
-export default async function TvShowsPage({ searchParams }) {
-  const resolvedParams = (await searchParams) || {};
-  const supabase = getSupabaseServer();
-
-  const { data: rows } = await supabase
-    .from('media_items')
-    .select('*')
-    .order('popularity', { ascending: false, nullsFirst: false })
-    .limit(1000);
-
-  const tvRealityItems = (rows || []).filter(isTvOrRealityShow).map((item) => ({
-    ...item,
-    release_year:
-      item.release_year ||
-      (item.release_date ? Number(String(item.release_date).slice(0, 4)) : null),
-    imdb_rating: item.imdb_rating || item.tmdb_rating || item.vote_average || item.rating || null,
-  }));
+export default async function TvShowsPage() {
+  const tvShows = await getHubCatalog({ industry: 'all', mediaType: 'tv_show' });
 
   return (
-    <CatalogHub
-      heading="TV & Reality Shows"
-      subtitle="Dedicated hub for reality competitions, celebrity talk shows, game shows, and television broadcasts."
-      badgeLabel="TV Show"
-      items={tvRealityItems}
-      initialYear={resolvedParams.year || 'all'}
-      initialGenre={resolvedParams.genre || 'All Genres'}
-      initialLang={resolvedParams.lang || 'all'}
-      initialSort={resolvedParams.sort || 'trending'}
+    <IndustryHubClient
+      badge="Television & Reality"
+      title="TV Shows, Serials & Reality Shows"
+      description="Popular broadcast TV serials, reality competitions, and talk shows across Hindi and international television."
+      items={tvShows}
+      mode="standard"
     />
   );
 }

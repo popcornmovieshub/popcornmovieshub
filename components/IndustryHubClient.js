@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 30;
 
 const SOUTH_LANGS = [
   { code: 'all', label: 'All South' },
@@ -14,16 +14,16 @@ const SOUTH_LANGS = [
 ];
 
 const INDUSTRY_TABS = [
-  { code: 'all', label: 'All Industries' },
+  { code: 'all', label: 'All' },
   { code: 'bollywood', label: 'Bollywood' },
   { code: 'hollywood', label: 'Hollywood' },
-  { code: 'south', label: 'South Indian' },
+  { code: 'south', label: 'South' },
 ];
 
 const CONTENT_TYPE_TABS = [
-  { code: 'scripted', label: 'Movies & Web Series' },
-  { code: 'movie', label: 'Movies Only' },
-  { code: 'series', label: 'Web Series Only' },
+  { code: 'scripted', label: 'Movies & Series' },
+  { code: 'movie', label: 'Movies' },
+  { code: 'series', label: 'Web Series' },
   { code: 'tv_show', label: 'TV Shows' },
 ];
 
@@ -35,7 +35,7 @@ function resolvePoster(item) {
 }
 
 function formatShortReleaseDate(isoDate) {
-  if (!isoDate) return 'Coming Soon';
+  if (!isoDate) return 'Soon';
   const d = new Date(`${String(isoDate).slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return isoDate;
   return new Intl.DateTimeFormat('en-IN', {
@@ -57,7 +57,7 @@ export default function IndustryHubClient({
   title,
   description,
   items = [],
-  mode = 'standard', // 'standard' | 'south' | 'upcoming' | 'catalog'
+  mode = 'standard',
   initialYear = 'all',
   initialGenre = 'all',
   hideYearDropdown = false,
@@ -114,14 +114,10 @@ export default function IndustryHubClient({
     const filtered = items.filter((item) => {
       if (mode === 'upcoming') {
         if (!item.isUpcoming) return false;
-        if (selectedIndustry !== 'all' && item.industry !== selectedIndustry) {
-          return false;
-        }
+        if (selectedIndustry !== 'all' && item.industry !== selectedIndustry) return false;
         if (!matchesTypeFilter(item)) return false;
       } else if (mode === 'catalog') {
-        if (selectedIndustry !== 'all' && item.industry !== selectedIndustry) {
-          return false;
-        }
+        if (selectedIndustry !== 'all' && item.industry !== selectedIndustry) return false;
         if (!matchesTypeFilter(item)) return false;
         if (selectedStatus === 'released' && item.isUpcoming) return false;
         if (selectedStatus === 'upcoming' && !item.isUpcoming) return false;
@@ -130,16 +126,12 @@ export default function IndustryHubClient({
         if (selectedStatus === 'upcoming' && !item.isUpcoming) return false;
 
         if (mode === 'south') {
-          if (selectedLang !== 'all' && item.original_language !== selectedLang) {
-            return false;
-          }
+          if (selectedLang !== 'all' && item.original_language !== selectedLang) return false;
           if (!matchesTypeFilter(item)) return false;
         }
       }
 
-      if (selectedYear !== 'all' && String(item.release_year) !== selectedYear) {
-        return false;
-      }
+      if (selectedYear !== 'all' && String(item.release_year) !== selectedYear) return false;
 
       if (selectedGenre !== 'all') {
         const matchGenre = (item.genres || []).some(
@@ -161,11 +153,11 @@ export default function IndustryHubClient({
         )
       );
     } else if (sortBy === 'release_asc') {
-      sorted.sort((a, b) => {
-        const da = a.release_date || '9999-12-31';
-        const db = b.release_date || '9999-12-31';
-        return da.localeCompare(db);
-      });
+      sorted.sort((a, b) =>
+        String(a.release_date || '9999-12-31').localeCompare(
+          String(b.release_date || '9999-12-31')
+        )
+      );
     } else {
       sorted.sort((a, b) => Number(b.popularity || 0) - Number(a.popularity || 0));
     }
@@ -202,32 +194,35 @@ export default function IndustryHubClient({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:py-10 pb-16 space-y-8">
-      {/* Header & SEO Intro */}
-      <section className="rounded-2xl border border-white/10 bg-zinc-900/70 p-6 sm:p-8 space-y-4">
-        <div className="space-y-2">
-          <span className="inline-block rounded-md bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide text-black">
+    <div className="relative min-h-screen">
+      {/* Ambient Top Spotlight Glow */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-500/[0.08] via-amber-500/[0.02] to-transparent" />
+
+      <div className="relative mx-auto max-w-7xl px-4 pt-7 pb-16 space-y-6">
+        {/* Clean Editorial Header */}
+        <div className="space-y-2 border-b border-white/[0.08] pb-5">
+          <span className="inline-block text-[11px] font-extrabold uppercase tracking-widest text-amber-400">
             {badge}
           </span>
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
             {title}
           </h1>
-          <p className="max-w-3xl text-xs sm:text-sm leading-relaxed text-zinc-400">
+          <p className="max-w-3xl text-xs sm:text-sm text-zinc-400">
             {description}
           </p>
         </div>
 
-        {/* Optional Quick Navigation Pills (Years / Genres) */}
+        {/* Optional Quick Links (Years / Genres) */}
         {Array.isArray(quickLinks) && quickLinks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {quickLinks.map((ql) => (
               <Link
                 key={ql.href}
                 href={ql.href}
-                className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
                   ql.active
-                    ? 'bg-amber-400 text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-amber-400/50 hover:text-white'
+                    ? 'bg-amber-400 text-zinc-950 shadow-sm'
+                    : 'border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:text-white'
                 }`}
               >
                 {ql.label}
@@ -236,94 +231,97 @@ export default function IndustryHubClient({
           </div>
         )}
 
-        {/* South Sub-Languages + Strict Type Tabs */}
+        {/* Segmented Filter Tracks */}
         {mode === 'south' && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {SOUTH_LANGS.map((lang) => (
-              <button
-                key={lang.code}
-                type="button"
-                onClick={() => {
-                  setSelectedLang(lang.code);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className={`rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
-                  selectedLang === lang.code
-                    ? 'bg-amber-400 text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-amber-400/50'
-                }`}
-              >
-                {lang.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+              {SOUTH_LANGS.map((lang) => (
+                <button
+                  key={lang.code}
+                  type="button"
+                  onClick={() => {
+                    setSelectedLang(lang.code);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    selectedLang === lang.code
+                      ? 'bg-amber-400 text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              ))}
+            </div>
 
-            <span className="mx-1 text-zinc-700">|</span>
-
-            {CONTENT_TYPE_TABS.map((t) => (
-              <button
-                key={t.code}
-                type="button"
-                onClick={() => {
-                  setSelectedType(t.code);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                  selectedType === t.code
-                    ? 'bg-white text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-400 hover:text-white'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+              {CONTENT_TYPE_TABS.map((t) => (
+                <button
+                  key={t.code}
+                  type="button"
+                  onClick={() => {
+                    setSelectedType(t.code);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    selectedType === t.code
+                      ? 'bg-white text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
-        {/* Upcoming & Catalog (Year/Genre) Industry + Strict Type Tabs */}
         {(mode === 'upcoming' || mode === 'catalog') && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {INDUSTRY_TABS.map((ind) => (
-              <button
-                key={ind.code}
-                type="button"
-                onClick={() => {
-                  setSelectedIndustry(ind.code);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className={`rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
-                  selectedIndustry === ind.code
-                    ? 'bg-amber-400 text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-amber-400/50'
-                }`}
-              >
-                {ind.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+              {INDUSTRY_TABS.map((ind) => (
+                <button
+                  key={ind.code}
+                  type="button"
+                  onClick={() => {
+                    setSelectedIndustry(ind.code);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    selectedIndustry === ind.code
+                      ? 'bg-amber-400 text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {ind.label}
+                </button>
+              ))}
+            </div>
 
-            <span className="mx-1 text-zinc-700">|</span>
-
-            {CONTENT_TYPE_TABS.map((t) => (
-              <button
-                key={t.code}
-                type="button"
-                onClick={() => {
-                  setSelectedType(t.code);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                  selectedType === t.code
-                    ? 'bg-white text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-400 hover:text-white'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+              {CONTENT_TYPE_TABS.map((t) => (
+                <button
+                  key={t.code}
+                  type="button"
+                  onClick={() => {
+                    setSelectedType(t.code);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    selectedType === t.code
+                      ? 'bg-white text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
-        {/* Dropdown Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-4">
+        {/* Compact Utility Dropdown Row */}
+        <div className="flex flex-wrap items-center gap-2">
           {mode !== 'upcoming' && (
             <select
               value={selectedStatus}
@@ -331,9 +329,9 @@ export default function IndustryHubClient({
                 setSelectedStatus(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
             >
-              <option value="all">All (Released + Upcoming)</option>
+              <option value="all">Status: All</option>
               <option value="released">Released Only</option>
               <option value="upcoming">Upcoming</option>
             </select>
@@ -346,9 +344,9 @@ export default function IndustryHubClient({
                 setSelectedYear(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
             >
-              <option value="all">All Years</option>
+              <option value="all">Year: All</option>
               {availableYears.map((yr) => (
                 <option key={yr} value={yr}>
                   {yr}
@@ -364,9 +362,9 @@ export default function IndustryHubClient({
                 setSelectedGenre(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
             >
-              <option value="all">All Genres</option>
+              <option value="all">Genre: All</option>
               {availableGenres.map((genre) => (
                 <option key={genre} value={genre}>
                   {genre}
@@ -381,18 +379,18 @@ export default function IndustryHubClient({
               setSortBy(e.target.value);
               setVisibleCount(PAGE_SIZE);
             }}
-            className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+            className="rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-semibold text-zinc-200 focus:border-amber-400 focus:outline-none"
           >
             {mode === 'upcoming' ? (
               <>
-                <option value="release_asc">Release Date (Soonest)</option>
-                <option value="popularity">Most Anticipated</option>
+                <option value="release_asc">Sort: Release Date</option>
+                <option value="popularity">Sort: Most Anticipated</option>
               </>
             ) : (
               <>
-                <option value="popularity">Most Popular</option>
-                <option value="rating">Top Rated (IMDb / Score)</option>
-                <option value="release_desc">Latest Release</option>
+                <option value="popularity">Sort: Popularity</option>
+                <option value="rating">Sort: Highest Rated</option>
+                <option value="release_desc">Sort: Newest First</option>
               </>
             )}
           </select>
@@ -400,100 +398,100 @@ export default function IndustryHubClient({
           <button
             type="button"
             onClick={resetFilters}
-            className="rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-400 hover:text-white"
+            className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-zinc-400 hover:text-white"
           >
             Reset
           </button>
 
           <span className="ml-auto text-xs font-semibold text-zinc-400">
-            {filteredItems.length} titles found
+            Showing <span className="font-bold text-white">{filteredItems.length}</span> titles
           </span>
         </div>
-      </section>
 
-      {/* Results Grid */}
-      {visibleItems.length === 0 ? (
-        <section className="rounded-2xl border border-white/10 bg-zinc-900/60 p-10 text-center space-y-3">
-          <h2 className="text-lg font-bold text-white">No matching titles found</h2>
-          <p className="text-xs sm:text-sm text-zinc-400">
-            Try switching filters (e.g. Movies Only, Web Series Only, or TV Shows) or click Reset.
-          </p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-black hover:bg-amber-300"
-          >
-            Reset Filters
-          </button>
-        </section>
-      ) : (
-        <div className="space-y-8">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
-            {visibleItems.map((item) => {
-              const poster = resolvePoster(item);
-              return (
-                <Link
-                  key={item.id}
-                  href={`/title/${item.slug}`}
-                  className="group overflow-hidden rounded-xl border border-white/10 bg-zinc-900/70 hover:border-amber-400/60 transition-all"
-                >
-                  <div className="relative aspect-[2/3] overflow-hidden bg-zinc-800">
-                    {poster ? (
-                      <img
-                        src={poster}
-                        alt={item.title}
-                        loading="lazy"
-                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center p-3 text-center text-xs text-zinc-500">
-                        {item.title}
-                      </div>
-                    )}
-
-                    {item.isUpcoming ? (
-                      <span className="absolute top-2 right-2 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
-                        {formatShortReleaseDate(item.release_date)}
-                      </span>
-                    ) : (
-                      item.displayRating && (
-                        <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-md bg-black/85 px-2 py-0.5 text-xs font-bold text-amber-400">
-                          <svg className="h-3 w-3 fill-amber-400" viewBox="0 0 24 24">
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                          </svg>
-                          {item.displayRating.toFixed(1)}
-                        </span>
-                      )
-                    )}
-                  </div>
-
-                  <div className="p-3 space-y-1">
-                    <h2 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
-                      {item.title}
-                    </h2>
-                    <p className="text-[11px] text-zinc-400 line-clamp-1">
-                      {item.release_year || 'TBA'} • {getTypeLabel(item.media_type)}
-                      {item.genres?.[0] ? ` • ${item.genres[0]}` : ''}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
+        {/* Premium Poster Grid */}
+        {visibleItems.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] py-16 px-6 text-center space-y-3">
+            <h2 className="text-lg font-bold text-white">No matching titles found</h2>
+            <p className="text-xs sm:text-sm text-zinc-400">
+              Try switching filters or clicking Reset to view all available titles.
+            </p>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="rounded-xl bg-amber-400 px-5 py-2 text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
+            >
+              Reset Filters
+            </button>
           </div>
+        ) : (
+          <div className="space-y-10">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {visibleItems.map((item) => {
+                const poster = resolvePoster(item);
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/title/${item.slug}`}
+                    className="group flex flex-col space-y-2.5 transition-transform duration-300 hover:-translate-y-1.5"
+                  >
+                    <div className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 group-hover:shadow-2xl group-hover:shadow-amber-500/15 transition-all duration-300">
+                      {poster ? (
+                        <img
+                          src={poster}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-950 p-4 text-center text-xs font-semibold text-zinc-400">
+                          {item.title}
+                        </div>
+                      )}
 
-          {hasMore && (
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                className="rounded-xl border border-amber-400/50 bg-zinc-900 px-6 py-2.5 text-xs sm:text-sm font-extrabold text-amber-400 hover:bg-amber-400 hover:text-black transition-colors"
-              >
-                Load More
-              </button>
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+
+                      {item.isUpcoming ? (
+                        <span className="absolute top-2.5 right-2.5 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-zinc-950 shadow-md">
+                          {formatShortReleaseDate(item.release_date)}
+                        </span>
+                      ) : (
+                        item.displayRating && (
+                          <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-xs font-extrabold text-amber-400 backdrop-blur-md">
+                            <span>&#9733;</span>
+                            <span>{item.displayRating.toFixed(1)}</span>
+                          </span>
+                        )
+                      )}
+                    </div>
+
+                    <div className="space-y-0.5 px-0.5">
+                      <h2 className="text-sm font-bold text-zinc-100 group-hover:text-amber-400 transition-colors line-clamp-1">
+                        {item.title}
+                      </h2>
+                      <p className="text-xs text-zinc-400 line-clamp-1">
+                        {item.release_year || 'TBA'} &bull; {getTypeLabel(item.media_type)}
+                        {item.genres?.[0] ? ` • ${item.genres[0]}` : ''}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
-          )}
-        </div>
-      )}
+
+            {hasMore && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  className="rounded-full border border-white/15 bg-white/[0.05] px-7 py-2.5 text-xs sm:text-sm font-bold text-white hover:border-amber-400 hover:bg-amber-400 hover:text-zinc-950 transition-all"
+                >
+                  Load More ({filteredItems.length - visibleCount} more)
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

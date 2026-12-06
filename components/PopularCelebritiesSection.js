@@ -8,6 +8,7 @@ const TABS = [
   { id: 'bollywood', label: 'Bollywood' },
   { id: 'south', label: 'South' },
   { id: 'hollywood', label: 'Hollywood' },
+  { id: 'others', label: 'Others' },
 ];
 
 function toPersonSlug(name, id) {
@@ -28,12 +29,9 @@ function resolveProfileImg(path) {
 export default function PopularCelebritiesSection({ starsByIndustry = {} }) {
   const [activeTab, setActiveTab] = useState('all');
 
-  const currentStars =
-    starsByIndustry[activeTab]?.length > 0
-      ? starsByIndustry[activeTab]
-      : starsByIndustry.all || [];
-
-  if (!currentStars || currentStars.length === 0) return null;
+  const currentStars = Array.isArray(starsByIndustry[activeTab])
+    ? starsByIndustry[activeTab]
+    : [];
 
   return (
     <section className="space-y-4">
@@ -43,13 +41,13 @@ export default function PopularCelebritiesSection({ starsByIndustry = {} }) {
             Popular Celebrities
           </h2>
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
                   activeTab === tab.id
                     ? 'bg-amber-400 text-zinc-950 shadow-sm'
                     : 'text-zinc-400 hover:text-white'

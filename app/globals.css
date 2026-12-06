@@ -1,8 +1,15 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Hide scrollbars cleanly on mobile swipeable bars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 
+html,
 body {
+  max-width: 100vw;
+  overflow-x: hidden;
   background-color: #09090b;
-  color: #f4f4f5;
 }

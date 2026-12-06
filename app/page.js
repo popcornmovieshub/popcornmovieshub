@@ -113,7 +113,6 @@ export default async function HomePage() {
       <div className="relative mx-auto max-w-7xl px-4 py-6 sm:py-8 pb-16 space-y-12">
         <HeroSlider slides={sliderItems} />
 
-        {/* Top 10 Ranked Leaderboard with Watch Trailer button on every card */}
         {trendingReleased.length > 0 && (
           <section className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-2">
@@ -154,7 +153,6 @@ export default async function HomePage() {
           items={bollywoodSeries}
         />
 
-        {/* Explore By Genre Strip */}
         <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -225,7 +223,7 @@ export default async function HomePage() {
           subtitle="Daily TV serials, reality competitions & talk shows"
           href="/tv-shows"
           linkLabel="All TV Shows"
-          items={extras.tvShows}
+          items={tvShows}
         />
       </div>
     </div>

@@ -11,53 +11,9 @@ import { getPopularCelebritiesByIndustry } from '../lib/bornToday';
 import BornTodaySection from '../components/BornTodaySection';
 import HeroSlider from '../components/HeroSlider';
 import PopularCelebritiesSection from '../components/PopularCelebritiesSection';
+import WatchTrailersSection from '../components/WatchTrailersSection';
 
 export const revalidate = 3600;
-
-const OTT_PLATFORMS = [
-  {
-    name: 'Netflix',
-    tag: 'Originals & Global',
-    accent: 'from-red-600/25 via-red-950/10 to-transparent border-red-500/30 hover:border-red-400',
-    badgeColor: 'text-red-400',
-    href: '/browse?q=Netflix',
-  },
-  {
-    name: 'Prime Video',
-    tag: 'Blockbusters & Series',
-    accent: 'from-sky-500/25 via-sky-950/10 to-transparent border-sky-500/30 hover:border-sky-400',
-    badgeColor: 'text-sky-400',
-    href: '/browse?q=Prime+Video',
-  },
-  {
-    name: 'JioHotstar',
-    tag: 'Indian Hits & Specials',
-    accent: 'from-blue-600/25 via-indigo-950/10 to-transparent border-blue-500/30 hover:border-blue-400',
-    badgeColor: 'text-blue-400',
-    href: '/browse?q=JioHotstar',
-  },
-  {
-    name: 'Zee5',
-    tag: 'Hindi & Regional',
-    accent: 'from-purple-600/25 via-purple-950/10 to-transparent border-purple-500/30 hover:border-purple-400',
-    badgeColor: 'text-purple-400',
-    href: '/browse?q=Zee5',
-  },
-  {
-    name: 'SonyLIV',
-    tag: 'Acclaimed Thrillers',
-    accent: 'from-amber-500/25 via-amber-950/10 to-transparent border-amber-500/30 hover:border-amber-400',
-    badgeColor: 'text-amber-400',
-    href: '/browse?q=SonyLIV',
-  },
-  {
-    name: 'Apple TV+',
-    tag: '4K Sci-Fi & Drama',
-    accent: 'from-zinc-400/20 via-zinc-900/20 to-transparent border-white/20 hover:border-white/50',
-    badgeColor: 'text-zinc-200',
-    href: '/browse?q=Apple+TV',
-  },
-];
 
 const GENRE_QUICK_LINKS = [
   { label: 'Action', slug: 'action', icon: '⚡' },
@@ -78,6 +34,22 @@ const resolvePoster = (item) => {
     : `https://image.tmdb.org/t/p/w500${raw.startsWith('/') ? '' : '/'}${raw}`;
 };
 
+const resolveBackdrop = (item) => {
+  const raw = item?.backdrop_url || item?.backdrop_path || item?.poster_url || item?.poster_path;
+  if (!raw) return null;
+  return raw.startsWith('http')
+    ? raw
+    : `https://image.tmdb.org/t/p/w780${raw.startsWith('/') ? '' : '/'}${raw}`;
+};
+
+function extractYoutubeKey(rawVal) {
+  if (!rawVal) return null;
+  const str = String(rawVal).trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
+  const m = str.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
 function formatShortDate(isoDate) {
   if (!isoDate) return 'Coming Soon';
   const d = new Date(`${String(isoDate).slice(0, 10)}T00:00:00Z`);
@@ -93,16 +65,91 @@ function formatShortDate(isoDate) {
 const getTypeLabel = (t) =>
   t === 'tv_show' ? 'TV Show' : t === 'series' || t === 'tv' ? 'Web Series' : 'Movie';
 
-async function getTvShowsRow() {
+async function getHomepageExtras(candidateItems = []) {
   const supabase = getSupabaseServer();
   const todayIst = getTodayIstIso();
   const { data: mediaRows } = await supabase.from('media_items').select('*').limit(300);
   const rows = Array.isArray(mediaRows) ? mediaRows : [];
-  return rows
+
+  const tvShows = rows
     .filter((row) => row?.slug && (row?.title || row?.name) && classifyContentType(row) === 'tv_show')
     .map((row) => normalizeMediaCard(row, todayIst))
     .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 6);
+
+  // Build Watch Trailers list from DB trailer_key/trailer_url first, then live TMDB videos API
+  const trailers = [];
+  const usedSlugs = new Set();
+
+  for (const row of rows) {
+    if (trailers.length >= 4) break;
+    if (!row?.slug || usedSlugs.has(row.slug)) continue;
+    const ytKey = extractYoutubeKey(row.trailer_key || row.trailer_url || row.youtube_id);
+    if (!ytKey) continue;
+    const norm = normalizeMediaCard(row, todayIst);
+    usedSlugs.add(row.slug);
+    trailers.push({
+      id: row.id,
+      slug: row.slug,
+      title: norm.title,
+      year: norm.release_year,
+      mediaLabel: getTypeLabel(norm.media_type),
+      rating: norm.displayRating ? norm.displayRating.toFixed(1) : null,
+      backdropUrl: resolveBackdrop(row),
+      youtubeKey: ytKey,
+      videoType: 'Official Trailer',
+    });
+  }
+
+  const apiKey =
+    process.env.TMDB_API_KEY ||
+    process.env.NEXT_PUBLIC_TMDB_API_KEY ||
+    process.env.TMDB_ACCESS_TOKEN ||
+    process.env.TMDB_READ_ACCESS_TOKEN ||
+    '';
+
+  if (trailers.length < 4 && apiKey && candidateItems.length > 0) {
+    const isBearer = String(apiKey).length > 45;
+    const headers = isBearer ? { Authorization: `Bearer ${apiKey}` } : {};
+    const toCheck = candidateItems.filter((i) => i?.tmdb_id && !usedSlugs.has(i.slug)).slice(0, 10);
+
+    const videoResponses = await Promise.all(
+      toCheck.map((item) => {
+        const mediaSegment = item.media_type === 'movie' ? 'movie' : 'tv';
+        const baseUrl = `https://api.themoviedb.org/3/${mediaSegment}/${item.tmdb_id}/videos?language=en-US`;
+        const finalUrl = isBearer ? baseUrl : `${baseUrl}&api_key=${encodeURIComponent(apiKey)}`;
+        return fetch(finalUrl, { headers, next: { revalidate: 86400 } })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+      })
+    );
+
+    for (let i = 0; i < toCheck.length; i++) {
+      if (trailers.length >= 4) break;
+      const item = toCheck[i];
+      const results = videoResponses[i]?.results || [];
+      const ytVid =
+        results.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) ||
+        results.find((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'));
+
+      if (ytVid?.key) {
+        usedSlugs.add(item.slug);
+        trailers.push({
+          id: item.id,
+          slug: item.slug,
+          title: item.title,
+          year: item.release_year,
+          mediaLabel: getTypeLabel(item.media_type),
+          rating: item.displayRating ? item.displayRating.toFixed(1) : null,
+          backdropUrl: resolveBackdrop(item),
+          youtubeKey: ytVid.key,
+          videoType: ytVid.type || 'Trailer',
+        });
+      }
+    }
+  }
+
+  return { tvShows, trailers };
 }
 
 function TopTenLeaderboardSection({ items = [] }) {
@@ -138,45 +185,42 @@ function TopTenLeaderboardSection({ items = [] }) {
             <Link
               key={`top10-${item.id}`}
               href={`/title/${item.slug}`}
-              className="group relative flex items-end rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3 hover:border-amber-400/60 hover:bg-white/[0.04] transition-all duration-300 hover:-translate-y-1.5"
+              className="group relative flex flex-col rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3 hover:border-amber-400/60 hover:bg-white/[0.04] transition-all duration-300 hover:-translate-y-1.5"
             >
-              {/* Big Cinematic Rank Badge */}
-              <span
-                className="select-none text-5xl sm:text-6xl font-black leading-none tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-amber-300 via-amber-400 to-amber-700/40 pr-2.5 pb-1"
-                style={{ WebkitTextStroke: '1px rgba(251, 191, 36, 0.35)' }}
-              >
-                {rank}
-              </span>
-
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 shadow-lg">
-                  {poster ? (
-                    <img
-                      src={poster}
-                      alt={item.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-zinc-800 p-2 text-center text-[11px] text-zinc-400">
-                      {item.title}
-                    </div>
-                  )}
-                  {item.displayRating && (
-                    <span className="absolute top-2 right-2 rounded-md border border-white/15 bg-black/80 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-400 backdrop-blur-md">
-                      &#9733; {item.displayRating.toFixed(1)}
-                    </span>
-                  )}
-                </div>
-
-                <div className="space-y-0.5">
-                  <h3 className="text-xs sm:text-sm font-bold text-zinc-100 group-hover:text-amber-400 transition-colors line-clamp-1">
+              {/* Full-Width Consistent Poster */}
+              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 shadow-lg">
+                {poster ? (
+                  <img
+                    src={poster}
+                    alt={item.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-zinc-800 p-2 text-center text-xs text-zinc-400">
                     {item.title}
-                  </h3>
-                  <p className="text-[11px] text-zinc-400 line-clamp-1">
-                    {item.release_year || '2026'} &bull; {getTypeLabel(item.media_type)}
-                  </p>
-                </div>
+                  </div>
+                )}
+
+                {/* Top-Left Rank Pill */}
+                <span className="absolute top-2.5 left-2.5 rounded-lg bg-amber-400 px-2.5 py-0.5 text-xs font-black text-zinc-950 shadow-md">
+                  #{rank}
+                </span>
+
+                {item.displayRating && (
+                  <span className="absolute top-2.5 right-2.5 rounded-md border border-white/15 bg-black/80 px-2 py-0.5 text-xs font-extrabold text-amber-400 backdrop-blur-md">
+                    &#9733; {item.displayRating.toFixed(1)}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2.5 space-y-0.5 px-0.5">
+                <h3 className="text-xs sm:text-sm font-bold text-zinc-100 group-hover:text-amber-400 transition-colors line-clamp-1">
+                  {item.title}
+                </h3>
+                <p className="text-[11px] text-zinc-400 line-clamp-1">
+                  {item.release_year || '2026'} &bull; {getTypeLabel(item.media_type)}
+                </p>
               </div>
             </Link>
           );
@@ -233,7 +277,6 @@ function MediaRowSection({
 
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
 
-                {/* Hover Quick Pill */}
                 <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">
                   <span className="w-full rounded-lg border border-white/20 bg-black/75 py-1.5 text-center text-[11px] font-bold text-white backdrop-blur-md">
                     View Details &rarr;
@@ -277,7 +320,6 @@ export default async function HomePage() {
     hSeries,
     southAll,
     upcomingAll,
-    tvShows,
     starsByIndustry,
   ] = await Promise.all([
     getReleasedTrending(12),
@@ -287,7 +329,6 @@ export default async function HomePage() {
     getHubCatalog({ industry: 'hollywood', mediaType: 'series' }),
     getHubCatalog({ industry: 'south', mediaType: 'scripted' }),
     getHubCatalog({ industry: 'all', mediaType: 'scripted', upcomingOnly: true }),
-    getTvShowsRow(),
     getPopularCelebritiesByIndustry(),
   ]);
 
@@ -309,44 +350,25 @@ export default async function HomePage() {
       ? trendingReleased.slice(0, 6)
       : [...bollywoodMovies, ...hollywoodMovies].slice(0, 6);
 
+  const extras = await getHomepageExtras([
+    ...bollywoodMovies.slice(0, 3),
+    ...hollywoodMovies.slice(0, 3),
+    ...southBlockbusters.slice(0, 2),
+    ...mostAnticipatedUpcoming.slice(0, 2),
+  ]);
+
   return (
     <div className="relative min-h-screen">
-      {/* Ambient Luxury Top Spotlight Glow */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-gradient-to-b from-amber-500/[0.09] via-amber-500/[0.02] to-transparent" />
 
       <div className="relative mx-auto max-w-7xl px-4 py-6 sm:py-8 pb-16 space-y-12">
         <HeroSlider slides={sliderItems} />
 
-        {/* Stream By OTT Platform Bar */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-extrabold uppercase tracking-widest text-zinc-400">
-              Stream By Platform
-            </h2>
-            <Link href="/browse" className="text-xs font-bold text-amber-400 hover:underline">
-              All Platforms &rarr;
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {OTT_PLATFORMS.map((plat) => (
-              <Link
-                key={plat.name}
-                href={plat.href}
-                className={`group rounded-2xl border bg-gradient-to-br ${plat.accent} p-3.5 backdrop-blur-md transition-all duration-300 hover:-translate-y-1`}
-              >
-                <p className={`text-sm font-black tracking-tight ${plat.badgeColor}`}>
-                  {plat.name}
-                </p>
-                <p className="mt-0.5 text-[11px] text-zinc-400 group-hover:text-zinc-200 transition-colors">
-                  {plat.tag}
-                </p>
-              </Link>
-            ))}
-          </div>
-        </section>
-
         {/* Top 10 Ranked Leaderboard */}
         <TopTenLeaderboardSection items={trendingReleased} />
+
+        {/* Interactive Watch Latest Trailers Section */}
+        <WatchTrailersSection trailers={extras.trailers} />
 
         <MediaRowSection
           title="Bollywood Movies"
@@ -435,7 +457,7 @@ export default async function HomePage() {
           subtitle="Daily TV serials, reality competitions & talk shows"
           href="/tv-shows"
           linkLabel="All TV Shows"
-          items={tvShows}
+          items={extras.tvShows}
         />
       </div>
     </div>

@@ -68,9 +68,9 @@ export default function BornTodayClient({ dateLabel, byIndustry = {} }) {
       </div>
 
       {currentPeople.length === 0 ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] py-8 px-5 text-center space-y-2">
+        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] py-8 px-5 text-center space-y-2.5">
           <p className="text-xs sm:text-sm text-zinc-400">
-            No major {activeTabLabel} celebrity birthdays listed for {dateLabel}.
+            No {activeTabLabel} celebrity birthdays recorded on {dateLabel}.
           </p>
           {activeTab !== 'all' && (
             <button
@@ -78,7 +78,7 @@ export default function BornTodayClient({ dateLabel, byIndustry = {} }) {
               onClick={() => setActiveTab('all')}
               className="cursor-pointer rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
             >
-              Show All Birthdays Today
+              View All Today&apos;s Birthdays
             </button>
           )}
         </div>

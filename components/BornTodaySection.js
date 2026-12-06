@@ -11,7 +11,7 @@ export default async function BornTodaySection() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
-            Born Today &amp; Star Spotlight
+            Born Today
           </h2>
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold text-amber-400 backdrop-blur-md">
             <span>{dateLabel}</span>

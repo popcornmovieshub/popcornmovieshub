@@ -2,8 +2,7 @@ import Link from 'next/link';
 import { getSupabaseServer } from '../lib/supabaseServer';
 import {
   classifyContentType,
-  getHubCatalog,
-  getReleasedTrending,
+  detectIndustry,
   getTodayIstIso,
   normalizeMediaCard,
 } from '../lib/catalogQueries';
@@ -26,16 +25,79 @@ const GENRE_QUICK_LINKS = [
   { label: 'Drama', slug: 'drama', icon: '🎬' },
 ];
 
-async function getTvShowsRow() {
+async function getFastHomepageData() {
   const supabase = getSupabaseServer();
   const todayIst = getTodayIstIso();
-  const { data: mediaRows } = await supabase.from('media_items').select('*').limit(300);
+
+  // Single lightweight query instead of 7 separate DB calls
+  const { data: mediaRows } = await supabase
+    .from('media_items')
+    .select(
+      'id, tmdb_id, slug, title, name, poster_url, poster_path, backdrop_url, backdrop_path, release_date, release_year, media_type, original_language, origin_country, genres, imdb_rating, tmdb_rating, popularity'
+    )
+    .order('popularity', { ascending: false })
+    .limit(350);
+
   const rows = Array.isArray(mediaRows) ? mediaRows : [];
-  return rows
-    .filter((row) => row?.slug && (row?.title || row?.name) && classifyContentType(row) === 'tv_show')
-    .map((row) => normalizeMediaCard(row, todayIst))
-    .sort((a, b) => b.popularity - a.popularity)
+  const allNormalized = [];
+
+  for (const row of rows) {
+    if (!row?.slug || !(row?.title || row?.name)) continue;
+    const card = normalizeMediaCard(row, todayIst);
+    card.industry = detectIndustry(row);
+    card.contentType = classifyContentType(row);
+    allNormalized.push(card);
+  }
+
+  const releasedScripted = allNormalized.filter(
+    (i) => !i.isUpcoming && i.contentType !== 'tv_show'
+  );
+
+  const trendingReleased = releasedScripted.slice(0, 10);
+
+  const bollywoodMovies = releasedScripted
+    .filter((i) => i.industry === 'bollywood' && i.contentType === 'movie')
     .slice(0, 6);
+
+  const bollywoodSeries = releasedScripted
+    .filter((i) => i.industry === 'bollywood' && i.contentType === 'series')
+    .slice(0, 6);
+
+  const hollywoodMovies = releasedScripted
+    .filter((i) => i.industry === 'hollywood' && i.contentType === 'movie')
+    .slice(0, 6);
+
+  const hollywoodSeries = releasedScripted
+    .filter((i) => i.industry === 'hollywood' && i.contentType === 'series')
+    .slice(0, 6);
+
+  const southBlockbusters = releasedScripted
+    .filter((i) => i.industry === 'south')
+    .slice(0, 6);
+
+  const mostAnticipatedUpcoming = allNormalized
+    .filter((i) => i.isUpcoming && i.contentType !== 'tv_show')
+    .sort(
+      (a, b) =>
+        (b.poster_url || b.poster_path ? 1 : 0) - (a.poster_url || a.poster_path ? 1 : 0) ||
+        b.popularity - a.popularity
+    )
+    .slice(0, 6);
+
+  const tvShows = allNormalized
+    .filter((i) => i.contentType === 'tv_show')
+    .slice(0, 6);
+
+  return {
+    trendingReleased,
+    bollywoodMovies,
+    bollywoodSeries,
+    hollywoodMovies,
+    hollywoodSeries,
+    southBlockbusters,
+    mostAnticipatedUpcoming,
+    tvShows,
+  };
 }
 
 function MediaRowSection({
@@ -60,46 +122,27 @@ function MediaRowSection({
           {linkLabel} &rarr;
         </Link>
       </div>
-      <HomeMediaGrid items={items.slice(0, 6)} isUpcomingRow={isUpcomingRow} />
+      <HomeMediaGrid items={items} isUpcomingRow={isUpcomingRow} />
     </section>
   );
 }
 
 export default async function HomePage() {
-  const [
-    trendingReleased,
-    bMovies,
-    bSeries,
-    hMovies,
-    hSeries,
-    southAll,
-    upcomingAll,
-    tvShows,
-    starsByIndustry,
-  ] = await Promise.all([
-    getReleasedTrending(12),
-    getHubCatalog({ industry: 'bollywood', mediaType: 'movie' }),
-    getHubCatalog({ industry: 'bollywood', mediaType: 'series' }),
-    getHubCatalog({ industry: 'hollywood', mediaType: 'movie' }),
-    getHubCatalog({ industry: 'hollywood', mediaType: 'series' }),
-    getHubCatalog({ industry: 'south', mediaType: 'scripted' }),
-    getHubCatalog({ industry: 'all', mediaType: 'scripted', upcomingOnly: true }),
-    getTvShowsRow(),
+  const [homeData, starsByIndustry] = await Promise.all([
+    getFastHomepageData(),
     getPopularCelebritiesByIndustry(),
   ]);
 
-  const bollywoodMovies = bMovies.filter((i) => !i.isUpcoming).slice(0, 6);
-  const bollywoodSeries = bSeries.filter((i) => !i.isUpcoming).slice(0, 6);
-  const hollywoodMovies = hMovies.filter((i) => !i.isUpcoming).slice(0, 6);
-  const hollywoodSeries = hSeries.filter((i) => !i.isUpcoming).slice(0, 6);
-  const southBlockbusters = southAll.filter((i) => !i.isUpcoming).slice(0, 6);
-  const mostAnticipatedUpcoming = [...upcomingAll]
-    .sort(
-      (a, b) =>
-        (b.poster_url || b.poster_path ? 1 : 0) - (a.poster_url || a.poster_path ? 1 : 0) ||
-        b.popularity - a.popularity
-    )
-    .slice(0, 6);
+  const {
+    trendingReleased,
+    bollywoodMovies,
+    bollywoodSeries,
+    hollywoodMovies,
+    hollywoodSeries,
+    southBlockbusters,
+    mostAnticipatedUpcoming,
+    tvShows,
+  } = homeData;
 
   const sliderItems =
     trendingReleased.length > 0
@@ -108,9 +151,9 @@ export default async function HomePage() {
 
   return (
     <div className="relative min-h-screen">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-gradient-to-b from-amber-500/[0.09] via-amber-500/[0.02] to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[24rem] bg-gradient-to-b from-amber-500/[0.08] to-transparent" />
 
-      <div className="relative mx-auto max-w-7xl px-4 py-6 sm:py-8 pb-16 space-y-12">
+      <div className="relative mx-auto max-w-7xl px-3.5 sm:px-4 py-6 sm:py-8 pb-16 space-y-11">
         <HeroSlider slides={sliderItems} />
 
         {trendingReleased.length > 0 && (
@@ -133,7 +176,7 @@ export default async function HomePage() {
                 Explore Full Charts &rarr;
               </Link>
             </div>
-            <HomeMediaGrid items={trendingReleased.slice(0, 10)} isRanked />
+            <HomeMediaGrid items={trendingReleased} isRanked />
           </section>
         )}
 
@@ -153,7 +196,8 @@ export default async function HomePage() {
           items={bollywoodSeries}
         />
 
-        <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 sm:p-6 space-y-4">
+        {/* Compact Mobile-Friendly Genre Strip */}
+        <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 sm:p-6 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-white border-l-4 border-amber-400 pl-3">
@@ -167,15 +211,15 @@ export default async function HomePage() {
               All Genres &rarr;
             </Link>
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+          <div className="grid grid-cols-4 gap-2 lg:grid-cols-8">
             {GENRE_QUICK_LINKS.map((g) => (
               <Link
                 key={g.slug}
                 href={`/genre/${g.slug}`}
-                className="group flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-zinc-200 hover:border-amber-400/70 hover:bg-amber-400/10 hover:text-amber-300 transition-all hover:-translate-y-0.5"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-black/40 px-2 py-2 sm:px-3 sm:py-2.5 text-[11px] sm:text-xs font-bold text-zinc-200 hover:border-amber-400/70 hover:bg-amber-400/10 hover:text-amber-300 transition-colors"
               >
                 <span>{g.icon}</span>
-                <span>{g.label}</span>
+                <span className="truncate">{g.label}</span>
               </Link>
             ))}
           </div>

@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { supabaseClient } from '../lib/supabaseClient';
 
 function toPersonSlug(name, id) {
   const clean = String(name || 'celebrity')
@@ -17,46 +16,14 @@ export default function Navbar() {
   const router = useRouter();
   const modalInputRef = useRef(null);
   const itemRefs = useRef([]);
-  const profileMenuRef = useRef(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [user, setUser] = useState(null);
   const [modalTab, setModalTab] = useState('all');
   const [suggestions, setSuggestions] = useState({ titles: [], people: [] });
   const [loadingSuggest, setLoadingSuggest] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-
-  useEffect(() => {
-    supabaseClient.auth.getUser().then(({ data }) => {
-      setUser(data?.user || null);
-    });
-    const { data: listener } = supabaseClient.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user || null);
-    });
-    return () => listener?.subscription?.unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    function handleOutsideClick(e) {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
-        setProfileMenuOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
-
-  async function handleSignOut() {
-    await supabaseClient.auth.signOut();
-    setUser(null);
-    setMenuOpen(false);
-    setProfileMenuOpen(false);
-    router.push('/login');
-    router.refresh();
-  }
 
   useEffect(() => {
     function handleGlobalShortcut(e) {
@@ -185,8 +152,6 @@ export default function Navbar() {
 
   const trimmedQuery = query.trim();
   const totalCount = suggestions.titles.length + suggestions.people.length;
-  const displayName =
-    user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Account';
 
   return (
     <>
@@ -211,59 +176,4 @@ export default function Navbar() {
                   <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
               ) : (
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </svg>
-              )}
-              <span>{menuOpen ? 'Close' : 'Menu'}</span>
-            </button>
-          </div>
-
-          {/* Desktop Center Nav */}
-          <nav className="hidden lg:flex items-center gap-4 text-xs font-bold text-zinc-300">
-            <Link href="/bollywood-movies" className="hover:text-amber-400 transition-colors">
-              Bollywood
-            </Link>
-            <Link href="/hollywood-movies" className="hover:text-amber-400 transition-colors">
-              Hollywood
-            </Link>
-            <Link href="/south-movies" className="hover:text-amber-400 transition-colors">
-              South
-            </Link>
-            <Link href="/upcoming" className="hover:text-amber-400 transition-colors">
-              Upcoming
-            </Link>
-            <Link href="/browse" className="hover:text-amber-400 transition-colors">
-              Browse
-            </Link>
-            <Link href="/celebs" className="hover:text-amber-400 transition-colors">
-              Celebs
-            </Link>
-            <Link href="/awards" className="hover:text-amber-400 transition-colors">
-              Awards
-            </Link>
-          </nav>
-
-          {/* Desktop Inline Search Trigger */}
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="cursor-pointer hidden sm:flex flex-1 max-w-xs lg:max-w-sm items-center justify-between gap-2 rounded-xl border border-white/15 bg-zinc-900/90 px-3.5 py-1.5 text-left text-xs text-zinc-400 hover:border-amber-400/60 transition-colors"
-          >
-            <span className="truncate">
-              {trimmedQuery || 'Search movies, series, actors...'}
-            </span>
-            <kbd className="rounded border border-white/15 bg-zinc-950 px-1.5 py-0.5 text-[10px] font-semibold">
-              Ctrl K
-            </kbd>
-          </button>
-
-          {/* Right: Mobile Search + Watchlist + IMDb-style Profile Dropdown */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search"
-              className="
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.

@@ -1,4 +1,3 @@
-/* Hide scrollbars cleanly on mobile swipeable bars */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

@@ -157,33 +157,35 @@ export default function Navbar() {
     <>
       <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-zinc-950/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3">
-          {/* Left: Brand + Menu */}
+          {/* Left: Hamburger Icon + Brand (IMDb Mobile Order) */}
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <Link
-              href="/"
-              className="shrink-0 rounded-lg bg-gradient-to-r from-amber-300 to-amber-500 px-2.5 py-1 text-xs sm:text-base font-black tracking-tight text-zinc-950 shadow-sm"
-            >
-              PopcornMoviesHub
-            </Link>
             <button
               type="button"
               onClick={() => setMenuOpen(!menuOpen)}
-              className="cursor-pointer shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-900 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-zinc-200 hover:border-amber-400/60 hover:text-amber-400 transition-colors"
+              aria-label="Menu"
+              className="cursor-pointer shrink-0 inline-flex items-center gap-1.5 rounded-lg p-1.5 sm:border sm:border-white/15 sm:bg-zinc-900 sm:px-3 sm:py-1.5 text-xs font-bold text-zinc-200 hover:text-amber-400 transition-colors"
             >
               {menuOpen ? (
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <svg className="h-5 w-5 sm:h-3.5 sm:w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
               ) : (
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <svg className="h-5 w-5 sm:h-3.5 sm:w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
                   <line x1="3" y1="6" x2="21" y2="6" />
                   <line x1="3" y1="12" x2="21" y2="12" />
                   <line x1="3" y1="18" x2="21" y2="18" />
                 </svg>
               )}
-              <span>{menuOpen ? 'Close' : 'Menu'}</span>
+              <span className="hidden sm:inline">{menuOpen ? 'Close' : 'Menu'}</span>
             </button>
+
+            <Link
+              href="/"
+              className="shrink-0 rounded-md bg-amber-400 px-2.5 py-1 text-xs sm:text-base font-black tracking-tight text-zinc-950"
+            >
+              PopcornMoviesHub
+            </Link>
           </div>
 
           {/* Desktop Center Nav */}
@@ -225,15 +227,15 @@ export default function Navbar() {
             </kbd>
           </button>
 
-          {/* Right: Mobile Search + Watchlist */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {/* Right: Clean Mobile Search Icon + Watchlist Pill */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search"
-              className="cursor-pointer sm:hidden inline-flex items-center justify-center rounded-lg border border-white/15 bg-zinc-900 p-1.5 text-zinc-200 hover:border-amber-400 hover:text-amber-400"
+              className="cursor-pointer sm:hidden inline-flex items-center justify-center p-1.5 text-zinc-200 hover:text-amber-400 transition-colors"
             >
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
@@ -241,26 +243,11 @@ export default function Navbar() {
 
             <Link
               href="/watchlist"
-              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-zinc-900 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-zinc-200 hover:border-amber-400/60 hover:text-amber-400 transition-colors"
+              className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-zinc-950 hover:bg-amber-300 transition-colors"
             >
               + Watchlist
             </Link>
           </div>
-        </div>
-
-        {/* Sleek Full-Width Mobile Search Bar */}
-        <div className="sm:hidden border-t border-white/[0.06] px-3 py-2 bg-zinc-950/90">
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="cursor-pointer flex w-full items-center gap-2 rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-left text-xs text-zinc-400"
-          >
-            <svg className="h-3.5 w-3.5 shrink-0 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <span className="truncate">{trimmedQuery || 'Search movies, web series, actors...'}</span>
-          </button>
         </div>
 
         {/* Expandable Navigation Drawer */}

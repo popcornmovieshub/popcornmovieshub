@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { getSupabaseServer } from '../lib/supabaseServer';
 import {
   classifyContentType,
-  detectIndustry,
+  getHubCatalog,
+  getReleasedTrending,
   getTodayIstIso,
   normalizeMediaCard,
 } from '../lib/catalogQueries';
@@ -25,79 +26,21 @@ const GENRE_QUICK_LINKS = [
   { label: 'Drama', slug: 'drama', icon: '🎬' },
 ];
 
-async function getFastHomepageData() {
+async function getTvShowsRow() {
   const supabase = getSupabaseServer();
   const todayIst = getTodayIstIso();
-
-  // Single lightweight query instead of 7 separate DB calls
   const { data: mediaRows } = await supabase
     .from('media_items')
     .select(
-      'id, tmdb_id, slug, title, name, poster_url, poster_path, backdrop_url, backdrop_path, release_date, release_year, media_type, original_language, origin_country, genres, imdb_rating, tmdb_rating, popularity'
+      'id, tmdb_id, slug, title, name, poster_url, poster_path, release_date, release_year, media_type, imdb_rating, tmdb_rating, popularity'
     )
     .order('popularity', { ascending: false })
-    .limit(350);
-
+    .limit(120);
   const rows = Array.isArray(mediaRows) ? mediaRows : [];
-  const allNormalized = [];
-
-  for (const row of rows) {
-    if (!row?.slug || !(row?.title || row?.name)) continue;
-    const card = normalizeMediaCard(row, todayIst);
-    card.industry = detectIndustry(row);
-    card.contentType = classifyContentType(row);
-    allNormalized.push(card);
-  }
-
-  const releasedScripted = allNormalized.filter(
-    (i) => !i.isUpcoming && i.contentType !== 'tv_show'
-  );
-
-  const trendingReleased = releasedScripted.slice(0, 10);
-
-  const bollywoodMovies = releasedScripted
-    .filter((i) => i.industry === 'bollywood' && i.contentType === 'movie')
+  return rows
+    .filter((row) => row?.slug && (row?.title || row?.name) && classifyContentType(row) === 'tv_show')
+    .map((row) => normalizeMediaCard(row, todayIst))
     .slice(0, 6);
-
-  const bollywoodSeries = releasedScripted
-    .filter((i) => i.industry === 'bollywood' && i.contentType === 'series')
-    .slice(0, 6);
-
-  const hollywoodMovies = releasedScripted
-    .filter((i) => i.industry === 'hollywood' && i.contentType === 'movie')
-    .slice(0, 6);
-
-  const hollywoodSeries = releasedScripted
-    .filter((i) => i.industry === 'hollywood' && i.contentType === 'series')
-    .slice(0, 6);
-
-  const southBlockbusters = releasedScripted
-    .filter((i) => i.industry === 'south')
-    .slice(0, 6);
-
-  const mostAnticipatedUpcoming = allNormalized
-    .filter((i) => i.isUpcoming && i.contentType !== 'tv_show')
-    .sort(
-      (a, b) =>
-        (b.poster_url || b.poster_path ? 1 : 0) - (a.poster_url || a.poster_path ? 1 : 0) ||
-        b.popularity - a.popularity
-    )
-    .slice(0, 6);
-
-  const tvShows = allNormalized
-    .filter((i) => i.contentType === 'tv_show')
-    .slice(0, 6);
-
-  return {
-    trendingReleased,
-    bollywoodMovies,
-    bollywoodSeries,
-    hollywoodMovies,
-    hollywoodSeries,
-    southBlockbusters,
-    mostAnticipatedUpcoming,
-    tvShows,
-  };
 }
 
 function MediaRowSection({
@@ -122,27 +65,46 @@ function MediaRowSection({
           {linkLabel} &rarr;
         </Link>
       </div>
-      <HomeMediaGrid items={items} isUpcomingRow={isUpcomingRow} />
+      <HomeMediaGrid items={items.slice(0, 6)} isUpcomingRow={isUpcomingRow} />
     </section>
   );
 }
 
 export default async function HomePage() {
-  const [homeData, starsByIndustry] = await Promise.all([
-    getFastHomepageData(),
+  const [
+    trendingReleased,
+    bMovies,
+    bSeries,
+    hMovies,
+    hSeries,
+    southAll,
+    upcomingAll,
+    tvShows,
+    starsByIndustry,
+  ] = await Promise.all([
+    getReleasedTrending(12),
+    getHubCatalog({ industry: 'bollywood', mediaType: 'movie' }),
+    getHubCatalog({ industry: 'bollywood', mediaType: 'series' }),
+    getHubCatalog({ industry: 'hollywood', mediaType: 'movie' }),
+    getHubCatalog({ industry: 'hollywood', mediaType: 'series' }),
+    getHubCatalog({ industry: 'south', mediaType: 'scripted' }),
+    getHubCatalog({ industry: 'all', mediaType: 'scripted', upcomingOnly: true }),
+    getTvShowsRow(),
     getPopularCelebritiesByIndustry(),
   ]);
 
-  const {
-    trendingReleased,
-    bollywoodMovies,
-    bollywoodSeries,
-    hollywoodMovies,
-    hollywoodSeries,
-    southBlockbusters,
-    mostAnticipatedUpcoming,
-    tvShows,
-  } = homeData;
+  const bollywoodMovies = bMovies.filter((i) => !i.isUpcoming).slice(0, 6);
+  const bollywoodSeries = bSeries.filter((i) => !i.isUpcoming).slice(0, 6);
+  const hollywoodMovies = hMovies.filter((i) => !i.isUpcoming).slice(0, 6);
+  const hollywoodSeries = hSeries.filter((i) => !i.isUpcoming).slice(0, 6);
+  const southBlockbusters = southAll.filter((i) => !i.isUpcoming).slice(0, 6);
+  const mostAnticipatedUpcoming = [...upcomingAll]
+    .sort(
+      (a, b) =>
+        (b.poster_url || b.poster_path ? 1 : 0) - (a.poster_url || a.poster_path ? 1 : 0) ||
+        b.popularity - a.popularity
+    )
+    .slice(0, 6);
 
   const sliderItems =
     trendingReleased.length > 0
@@ -176,7 +138,7 @@ export default async function HomePage() {
                 Explore Full Charts &rarr;
               </Link>
             </div>
-            <HomeMediaGrid items={trendingReleased} isRanked />
+            <HomeMediaGrid items={trendingReleased.slice(0, 10)} isRanked />
           </section>
         )}
 
@@ -196,7 +158,6 @@ export default async function HomePage() {
           items={bollywoodSeries}
         />
 
-        {/* Compact Mobile-Friendly Genre Strip */}
         <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 sm:p-6 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

@@ -29,17 +29,12 @@ const GENRE_QUICK_LINKS = [
 async function getTvShowsRow() {
   const supabase = getSupabaseServer();
   const todayIst = getTodayIstIso();
-  const { data: mediaRows } = await supabase
-    .from('media_items')
-    .select(
-      'id, tmdb_id, slug, title, name, poster_url, poster_path, release_date, release_year, media_type, imdb_rating, tmdb_rating, popularity'
-    )
-    .order('popularity', { ascending: false })
-    .limit(120);
+  const { data: mediaRows } = await supabase.from('media_items').select('*').limit(300);
   const rows = Array.isArray(mediaRows) ? mediaRows : [];
   return rows
     .filter((row) => row?.slug && (row?.title || row?.name) && classifyContentType(row) === 'tv_show')
     .map((row) => normalizeMediaCard(row, todayIst))
+    .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 6);
 }
 
@@ -113,9 +108,9 @@ export default async function HomePage() {
 
   return (
     <div className="relative min-h-screen">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[24rem] bg-gradient-to-b from-amber-500/[0.08] to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-gradient-to-b from-amber-500/[0.09] via-amber-500/[0.02] to-transparent" />
 
-      <div className="relative mx-auto max-w-7xl px-3.5 sm:px-4 py-6 sm:py-8 pb-16 space-y-11">
+      <div className="relative mx-auto max-w-7xl px-3.5 sm:px-4 py-6 sm:py-8 pb-16 space-y-12">
         <HeroSlider slides={sliderItems} />
 
         {trendingReleased.length > 0 && (

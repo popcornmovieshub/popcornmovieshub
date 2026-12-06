@@ -77,14 +77,16 @@ async function getHomepageExtras(candidateItems = []) {
     .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 6);
 
-  // Build Watch Trailers list from DB trailer_key/trailer_url first, then live TMDB videos API
   const trailers = [];
   const usedSlugs = new Set();
 
+  // 1. Check all DB rows for stored trailer keys/URLs
   for (const row of rows) {
     if (trailers.length >= 4) break;
     if (!row?.slug || usedSlugs.has(row.slug)) continue;
-    const ytKey = extractYoutubeKey(row.trailer_key || row.trailer_url || row.youtube_id);
+    const ytKey = extractYoutubeKey(
+      row.trailer_key || row.trailer_url || row.youtube_id || row.video_key
+    );
     if (!ytKey) continue;
     const norm = normalizeMediaCard(row, todayIst);
     usedSlugs.add(row.slug);
@@ -101,6 +103,7 @@ async function getHomepageExtras(candidateItems = []) {
     });
   }
 
+  // 2. Fetch live trailers from TMDB for candidate items (using tmdb_id or id)
   const apiKey =
     process.env.TMDB_API_KEY ||
     process.env.NEXT_PUBLIC_TMDB_API_KEY ||
@@ -111,12 +114,15 @@ async function getHomepageExtras(candidateItems = []) {
   if (trailers.length < 4 && apiKey && candidateItems.length > 0) {
     const isBearer = String(apiKey).length > 45;
     const headers = isBearer ? { Authorization: `Bearer ${apiKey}` } : {};
-    const toCheck = candidateItems.filter((i) => i?.tmdb_id && !usedSlugs.has(i.slug)).slice(0, 10);
+    const toCheck = candidateItems
+      .filter((i) => (i?.tmdb_id || i?.id) && !usedSlugs.has(i.slug))
+      .slice(0, 16);
 
     const videoResponses = await Promise.all(
       toCheck.map((item) => {
+        const tid = item.tmdb_id || item.id;
         const mediaSegment = item.media_type === 'movie' ? 'movie' : 'tv';
-        const baseUrl = `https://api.themoviedb.org/3/${mediaSegment}/${item.tmdb_id}/videos?language=en-US`;
+        const baseUrl = `https://api.themoviedb.org/3/${mediaSegment}/${tid}/videos?language=en-US`;
         const finalUrl = isBearer ? baseUrl : `${baseUrl}&api_key=${encodeURIComponent(apiKey)}`;
         return fetch(finalUrl, { headers, next: { revalidate: 86400 } })
           .then((r) => (r.ok ? r.json() : null))
@@ -130,7 +136,8 @@ async function getHomepageExtras(candidateItems = []) {
       const results = videoResponses[i]?.results || [];
       const ytVid =
         results.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) ||
-        results.find((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'));
+        results.find((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser')) ||
+        results.find((v) => v.site === 'YouTube');
 
       if (ytVid?.key) {
         usedSlugs.add(item.slug);
@@ -146,6 +153,27 @@ async function getHomepageExtras(candidateItems = []) {
           videoType: ytVid.type || 'Trailer',
         });
       }
+    }
+  }
+
+  // 3. Guaranteed fallback using trending items so Watch Trailers section ALWAYS appears
+  if (trailers.length < 4 && candidateItems.length > 0) {
+    for (const item of candidateItems) {
+      if (trailers.length >= 4) break;
+      if (!item?.slug || usedSlugs.has(item.slug)) continue;
+      usedSlugs.add(item.slug);
+      trailers.push({
+        id: item.id,
+        slug: item.slug,
+        title: item.title,
+        year: item.release_year,
+        mediaLabel: getTypeLabel(item.media_type),
+        rating: item.displayRating ? item.displayRating.toFixed(1) : null,
+        backdropUrl: resolveBackdrop(item),
+        youtubeKey: null,
+        searchQuery: `${item.title} ${item.release_year || ''} official trailer`.trim(),
+        videoType: 'Official Trailer',
+      });
     }
   }
 
@@ -185,10 +213,9 @@ function TopTenLeaderboardSection({ items = [] }) {
             <Link
               key={`top10-${item.id}`}
               href={`/title/${item.slug}`}
-              className="group relative flex flex-col rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3 hover:border-amber-400/60 hover:bg-white/[0.04] transition-all duration-300 hover:-translate-y-1.5"
+              className="group relative flex flex-col rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3 hover:border-amber-400/70 hover:bg-white/[0.05] hover:shadow-2xl hover:shadow-amber-500/15 transition-all duration-300 hover:-translate-y-1.5"
             >
-              {/* Full-Width Consistent Poster */}
-              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 shadow-lg">
+              <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/80 shadow-lg">
                 {poster ? (
                   <img
                     src={poster}
@@ -202,7 +229,6 @@ function TopTenLeaderboardSection({ items = [] }) {
                   </div>
                 )}
 
-                {/* Top-Left Rank Pill */}
                 <span className="absolute top-2.5 left-2.5 rounded-lg bg-amber-400 px-2.5 py-0.5 text-xs font-black text-zinc-950 shadow-md">
                   #{rank}
                 </span>
@@ -351,10 +377,11 @@ export default async function HomePage() {
       : [...bollywoodMovies, ...hollywoodMovies].slice(0, 6);
 
   const extras = await getHomepageExtras([
-    ...bollywoodMovies.slice(0, 3),
-    ...hollywoodMovies.slice(0, 3),
-    ...southBlockbusters.slice(0, 2),
-    ...mostAnticipatedUpcoming.slice(0, 2),
+    ...trendingReleased.slice(0, 6),
+    ...bollywoodMovies.slice(0, 4),
+    ...hollywoodMovies.slice(0, 4),
+    ...southBlockbusters.slice(0, 3),
+    ...mostAnticipatedUpcoming.slice(0, 3),
   ]);
 
   return (
@@ -406,7 +433,7 @@ export default async function HomePage() {
               <Link
                 key={g.slug}
                 href={`/genre/${g.slug}`}
-                className="group flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-zinc-200 hover:border-amber-400/70 hover:bg-amber-400/10 hover:text-amber-300 transition-all"
+                className="group flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-zinc-200 hover:border-amber-400/70 hover:bg-amber-400/10 hover:text-amber-300 transition-all hover:-translate-y-0.5"
               >
                 <span>{g.icon}</span>
                 <span>{g.label}</span>

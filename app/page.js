@@ -16,14 +16,14 @@ import PopularCelebritiesSection from '../components/PopularCelebritiesSection';
 export const revalidate = 3600;
 
 const GENRE_QUICK_LINKS = [
-  { label: 'Action', slug: 'action', icon: '⚡' },
-  { label: 'Thriller', slug: 'thriller', icon: '🔪' },
-  { label: 'Sci-Fi', slug: 'sci-fi', icon: '🚀' },
-  { label: 'Horror', slug: 'horror', icon: '👻' },
-  { label: 'Romance', slug: 'romance', icon: '💫' },
-  { label: 'Comedy', slug: 'comedy', icon: '🎭' },
-  { label: 'Crime', slug: 'crime', icon: '🕵️' },
-  { label: 'Drama', slug: 'drama', icon: '🎬' },
+  { label: 'Action', slug: 'action' },
+  { label: 'Thriller', slug: 'thriller' },
+  { label: 'Sci-Fi', slug: 'sci-fi' },
+  { label: 'Horror', slug: 'horror' },
+  { label: 'Romance', slug: 'romance' },
+  { label: 'Comedy', slug: 'comedy' },
+  { label: 'Crime', slug: 'crime' },
+  { label: 'Drama', slug: 'drama' },
 ];
 
 async function getTvShowsRow() {

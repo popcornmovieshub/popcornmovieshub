@@ -2,26 +2,29 @@ import './globals.css';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  themeColor: '#09090b',
+};
+
 export const metadata = {
   metadataBase: new URL('https://popcornmovieshub.vercel.app'),
   title: {
-    default: 'PopcornMoviesHub — Ratings, Trailers, Box Office & Where to Watch',
+    default: 'PopcornMoviesHub — Bollywood, Hollywood & South Movies, Web Series & OTT Guide',
     template: '%s | PopcornMoviesHub',
   },
   description:
-    'Explore IMDb-style ratings, official trailers, box office collections, cast profiles, and OTT streaming availability for Bollywood, South Indian, and Hollywood movies & web series.',
-  robots: {
-    index: true,
-    follow: true,
-  },
+    'Discover latest Bollywood, Hollywood, and South Indian movies, web series, verified ratings, cast profiles, trailers, and OTT streaming guides.',
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-zinc-950 text-zinc-100 antialiased flex flex-col">
+    <html lang="en" className="dark overflow-x-hidden">
+      <body className="min-h-screen w-full overflow-x-hidden bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-400 selection:text-zinc-950 flex flex-col">
         <Navbar />
-        <main className="flex-1">{children}</main>
+        <main className="flex-1 w-full overflow-x-hidden">{children}</main>
         <Footer />
       </body>
     </html>

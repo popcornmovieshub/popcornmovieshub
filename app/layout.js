@@ -2,6 +2,8 @@ import './globals.css';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 
+const SITE_URL = 'https://popcornmovieshub.vercel.app';
+
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
@@ -10,19 +12,63 @@ export const viewport = {
 };
 
 export const metadata = {
-  metadataBase: new URL('https://popcornmovieshub.vercel.app'),
+  metadataBase: new URL(SITE_URL),
+  alternates: {
+    canonical: './',
+  },
   title: {
     default: 'PopcornMoviesHub — Bollywood, Hollywood & South Movies, Web Series & OTT Guide',
     template: '%s | PopcornMoviesHub',
   },
   description:
     'Discover latest Bollywood, Hollywood, and South Indian movies, web series, verified ratings, cast profiles, trailers, and OTT streaming guides.',
+  robots: {
+    index: true,
+    follow: true,
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'PopcornMoviesHub',
+    url: SITE_URL,
+  },
+};
+
+const globalJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: 'PopcornMoviesHub',
+      description:
+        'Bollywood, Hollywood, South Indian movies, web series, cast profiles, and OTT streaming guide.',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: {
+          '@type': 'EntryPoint',
+          urlTemplate: `${SITE_URL}/search?q={search_term_string}`,
+        },
+        'query-input': 'required name=search_term_string',
+      },
+    },
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: 'PopcornMoviesHub',
+      url: SITE_URL,
+    },
+  ],
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className="dark overflow-x-hidden">
       <body className="min-h-screen w-full overflow-x-hidden bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-400 selection:text-zinc-950 flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(globalJsonLd) }}
+        />
         <Navbar />
         <main className="flex-1 w-full overflow-x-hidden">{children}</main>
         <Footer />

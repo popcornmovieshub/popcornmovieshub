@@ -22,6 +22,22 @@ const getMediaItemBySlug = cache(async (slug) => {
   return data || null;
 });
 
+function StarIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+    </svg>
+  );
+}
+
+function PlayIcon({ className = 'h-3.5 w-3.5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <polygon points="5 3 19 12 5 21 5 3" />
+    </svg>
+  );
+}
+
 function resolveImage(raw, size = 'w500') {
   if (!raw) return null;
   if (raw.startsWith('http')) return raw;
@@ -580,7 +596,7 @@ export default async function TitleDetailPage({ params }) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* Full-Bleed Ambient Video Hero Section */}
+      {/* Full-Bleed Ambient Hero Section */}
       <section className="relative overflow-hidden border-b border-white/[0.08] bg-zinc-950">
         <HeroBackdropVideo
           trailerKey={mainTrailerKey}
@@ -690,7 +706,7 @@ export default async function TitleDetailPage({ params }) {
                       <span className="text-base sm:text-lg">{item.release_date || 'Coming Soon'}</span>
                     ) : (
                       <>
-                        <span>&#9733;</span>
+                        <StarIcon className="h-4 w-4 text-amber-400" />
                         <span>{rating ? rating.toFixed(1) : 'NR'}</span>
                         <span className="text-xs font-normal text-zinc-500">/10</span>
                       </>
@@ -712,7 +728,7 @@ export default async function TitleDetailPage({ params }) {
                     href="#official-trailer"
                     className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-black/75 px-4 sm:px-5 py-3 sm:py-3.5 text-xs sm:text-sm font-bold text-white backdrop-blur-md hover:border-amber-400 hover:text-amber-400 transition-colors"
                   >
-                    <span>&#9654;</span>
+                    <PlayIcon className="h-3.5 w-3.5 text-amber-400" />
                     <span>Watch Official Trailer</span>
                   </a>
                 )}
@@ -847,8 +863,8 @@ export default async function TitleDetailPage({ params }) {
         {/* Awards Banner */}
         {hasAwards && (
           <section className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-white/[0.02] to-transparent p-5 flex items-center gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/10 text-lg font-bold text-amber-400">
-              &#9733;
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/10 text-amber-400">
+              <StarIcon className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
@@ -1114,70 +1130,3 @@ export default async function TitleDetailPage({ params }) {
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
                 You May Also Like
               </h2>
-              <Link href={categoryHref} className="text-xs font-extrabold text-amber-400 hover:underline">
-                Explore all &rarr;
-              </Link>
-            </div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-5">
-              {similarTitles.map((rec) => {
-                const recPoster = resolveImage(rec.poster_url || rec.poster_path, 'w342');
-                const recRating = rec.imdb_rating || rec.tmdb_rating;
-                return (
-                  <Link
-                    key={rec.id}
-                    href={`/title/${rec.slug}`}
-                    className="group flex flex-col space-y-2 transition-transform duration-300 hover:-translate-y-1.5"
-                  >
-                    <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 group-hover:shadow-xl transition-all">
-                      {recPoster && (
-                        <img
-                          src={recPoster}
-                          alt={rec.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      )}
-                      {Number(recRating || 0) > 0 && (
-                        <span className="absolute top-2.5 right-2.5 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-xs font-extrabold text-amber-400 backdrop-blur-md">
-                          &#9733; {Number(recRating).toFixed(1)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="px-0.5">
-                      <h3 className="text-sm font-bold text-zinc-100 group-hover:text-amber-400 line-clamp-1">
-                        {rec.title}
-                      </h3>
-                      <p className="text-xs text-zinc-400 mt-0.5">
-                        {rec.release_year || ''} &bull; {typeBadge}
-                      </p>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* 10 Unique Title-Specific FAQs */}
-        <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 sm:p-8 space-y-4">
-          <h2 className="text-xl font-bold text-white border-l-4 border-amber-400 pl-3">
-            Frequently Asked Questions About {item.title}
-          </h2>
-          <div className="divide-y divide-white/[0.08]">
-            {uniqueFaqs.map((faq, idx) => (
-              <details key={idx} className="group py-3.5" open={idx < 2}>
-                <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-sm sm:text-base font-semibold text-white group-hover:text-amber-400">
-                  <span>{faq.q}</span>
-                  <span className="text-lg font-bold text-amber-400 transition-transform group-open:rotate-45">
-                    +
-                  </span>
-                </summary>
-                <p className="mt-2 text-xs sm:text-sm text-zinc-300 leading-relaxed">{faq.a}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-      </div>
-    </div>
-  );
-}

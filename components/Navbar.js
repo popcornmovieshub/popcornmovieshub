@@ -73,8 +73,91 @@ export default function Navbar() {
     const controller = new AbortController();
     setLoadingSuggest(true);
     const timer = setTimeout(() => {
-      fetch(`/api/search-suggest?q=${encodeURIComponent(trimmed)}`, { signal: controller.signal, }) .then((res) => res.json()) .then((data) => { setSuggestions({ titles: Array.isArray(data?.titles) ? data.titles : [], people: Array.isArray(data?.people) ? data.people : [], }); setActiveIndex(0); }) .catch((err) => { if (err?.name !== 'AbortError') { setSuggestions({ titles: [], people: [] }); } }) .finally(() => { setLoadingSuggest(false); }); }, 180);  return () => { clearTimeout(timer); controller.abort(); }; }, [query]);  useEffect(() => { const el = itemRefs.current[activeIndex]; if (el) { el.scrollIntoView({ block: 'nearest' }); } }, [activeIndex]);  const visibleTitles = modalTab === 'people' ? [] : modalTab === 'all' ? suggestions.titles.slice(0, 6) : suggestions.titles;  const visiblePeople = modalTab === 'titles' ? [] : modalTab === 'all' ? suggestions.people.slice(0, 6) : suggestions.people;  const navigableItems = [ ...visibleTitles.map((t) => ({ key: t.id, href: t.href })), ...visiblePeople.map((p) => ({ key: `p-${p.id}`,
-      href: `/person/${toPersonSlug(p.name, p.id)}`, })), ];  function cycleTab() { setModalTab((prev) => (prev === 'all' ? 'titles' : prev === 'titles' ? 'people' : 'all')); setActiveIndex(0); }  function handleModalKeyDown(e) { if (e.key === 'Escape') { e.preventDefault(); setSearchOpen(false); } else if (e.key === 'Tab') { e.preventDefault(); cycleTab(); } else if (e.key === 'ArrowDown' && navigableItems.length > 0) { e.preventDefault(); setActiveIndex((prev) => (prev + 1) \% navigableItems.length); } else if (e.key === 'ArrowUp' && navigableItems.length > 0) { e.preventDefault(); setActiveIndex((prev) => (prev <= 0 ? navigableItems.length - 1 : prev - 1)); } else if (e.key === 'Enter') { e.preventDefault(); if (navigableItems[activeIndex]) { const target = navigableItems[activeIndex].href; setSearchOpen(false); setMenuOpen(false); router.push(target); } else if (query.trim()) { setSearchOpen(false); setMenuOpen(false); router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+      fetch(`/api/search-suggest?q=${encodeURIComponent(trimmed)}`, {
+        signal: controller.signal,
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          setSuggestions({
+            titles: Array.isArray(data?.titles) ? data.titles : [],
+            people: Array.isArray(data?.people) ? data.people : [],
+          });
+          setActiveIndex(0);
+        })
+        .catch((err) => {
+          if (err?.name !== 'AbortError') {
+            setSuggestions({ titles: [], people: [] });
+          }
+        })
+        .finally(() => {
+          setLoadingSuggest(false);
+        });
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  useEffect(() => {
+    const el = itemRefs.current[activeIndex];
+    if (el) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeIndex]);
+
+  const visibleTitles =
+    modalTab === 'people'
+      ? []
+      : modalTab === 'all'
+      ? suggestions.titles.slice(0, 6)
+      : suggestions.titles;
+
+  const visiblePeople =
+    modalTab === 'titles'
+      ? []
+      : modalTab === 'all'
+      ? suggestions.people.slice(0, 6)
+      : suggestions.people;
+
+  const navigableItems = [
+    ...visibleTitles.map((t) => ({ key: t.id, href: t.href })),
+    ...visiblePeople.map((p) => ({
+      key: `p-${p.id}`,
+      href: `/person/${toPersonSlug(p.name, p.id)}`,
+    })),
+  ];
+
+  function cycleTab() {
+    setModalTab((prev) => (prev === 'all' ? 'titles' : prev === 'titles' ? 'people' : 'all'));
+    setActiveIndex(0);
+  }
+
+  function handleModalKeyDown(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setSearchOpen(false);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      cycleTab();
+    } else if (e.key === 'ArrowDown' && navigableItems.length > 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % navigableItems.length);
+    } else if (e.key === 'ArrowUp' && navigableItems.length > 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? navigableItems.length - 1 : prev - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (navigableItems[activeIndex]) {
+        const target = navigableItems[activeIndex].href;
+        setSearchOpen(false);
+        setMenuOpen(false);
+        router.push(target);
+      } else if (query.trim()) {
+        setSearchOpen(false);
+        setMenuOpen(false);
+        router.push(`/search?q=${encodeURIComponent(query.trim())}`);
       }
     }
   }
@@ -376,8 +459,48 @@ export default function Navbar() {
                     }`}
                   >
                     {tab === 'all'
-                      ? `All ${totalCount}` : tab === 'titles' ? `Titles ${suggestions.titles.length}`
-                      : `People ${suggestions.people.length}`} </button> ))} </div> )}  <div className="max-h-[60vh] overflow-y-auto border-t border-white/10"> {trimmedQuery.length < 2 ? ( <div className="px-4 py-7 text-center space-y-3"> <p className="text-xs text-zinc-400"> Type at least 2 letters to search movies, web series &amp; celebrities. </p> <div className="flex flex-wrap justify-center gap-2"> {['Spider-Man', 'Stranger Things', 'Shah Rukh Khan', 'Pushpa'].map((sample) => ( <button key={sample} type="button" onClick={() => { setQuery(sample); modalInputRef.current?.focus(); }} className="rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:border-amber-400/60 hover:text-amber-400" > {sample} </button> ))} </div> </div> ) : loadingSuggest && totalCount === 0 ? ( <div className="px-4 py-8 text-center text-xs text-zinc-400"> Searching for &ldquo;{trimmedQuery}&rdquo;... </div> ) : totalCount === 0 ? ( <div className="px-4 py-8 text-center space-y-3"> <p className="text-xs text-zinc-400"> No instant matches for &ldquo;{trimmedQuery}&rdquo;. </p> <Link href={`/search?q=${encodeURIComponent(trimmedQuery)}`}
+                      ? `All ${totalCount}`
+                      : tab === 'titles'
+                      ? `Titles ${suggestions.titles.length}`
+                      : `People ${suggestions.people.length}`}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="max-h-[60vh] overflow-y-auto border-t border-white/10">
+              {trimmedQuery.length < 2 ? (
+                <div className="px-4 py-7 text-center space-y-3">
+                  <p className="text-xs text-zinc-400">
+                    Type at least 2 letters to search movies, web series &amp; celebrities.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {['Spider-Man', 'Stranger Things', 'Shah Rukh Khan', 'Pushpa'].map((sample) => (
+                      <button
+                        key={sample}
+                        type="button"
+                        onClick={() => {
+                          setQuery(sample);
+                          modalInputRef.current?.focus();
+                        }}
+                        className="rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:border-amber-400/60 hover:text-amber-400"
+                      >
+                        {sample}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : loadingSuggest && totalCount === 0 ? (
+                <div className="px-4 py-8 text-center text-xs text-zinc-400">
+                  Searching for &ldquo;{trimmedQuery}&rdquo;...
+                </div>
+              ) : totalCount === 0 ? (
+                <div className="px-4 py-8 text-center space-y-3">
+                  <p className="text-xs text-zinc-400">
+                    No instant matches for &ldquo;{trimmedQuery}&rdquo;.
+                  </p>
+                  <Link
+                    href={`/search?q=${encodeURIComponent(trimmedQuery)}`}
                     onClick={() => setSearchOpen(false)}
                     className="inline-block rounded-lg bg-amber-400 px-4 py-2 text-xs font-extrabold text-black"
                   >
@@ -398,4 +521,69 @@ export default function Navbar() {
                         setSearchOpen(false);
                         setMenuOpen(false);
                       }}
-                      className={`flex items-center gap-3 rounded-xl px
+                      className={`flex items-center gap-3 rounded-xl px-3 py-2 ${
+                        activeIndex === idx ? 'bg-amber-400/15' : 'hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className="h-12 w-9 shrink-0 overflow-hidden rounded bg-zinc-800">
+                        {item.poster && (
+                          <img
+                            src={item.poster}
+                            alt={item.title}
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-white line-clamp-1">{item.title}</p>
+                        <p className="text-xs text-zinc-400">
+                          {item.year || 'TBA'} &bull; {item.type}
+                          {item.rating > 0 ? ` • Score ${Number(item.rating).toFixed(1)}` : ''}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
+
+                  {visiblePeople.map((person, pIdx) => {
+                    const flatIdx = visibleTitles.length + pIdx;
+                    return (
+                      <Link
+                        key={`p-${person.id}`}
+                        ref={(el) => {
+                          itemRefs.current[flatIdx] = el;
+                        }}
+                        href={`/person/${toPersonSlug(person.name, person.id)}`}
+                        onMouseEnter={() => setActiveIndex(flatIdx)}
+                        onClick={() => {
+                          setSearchOpen(false);
+                          setMenuOpen(false);
+                        }}
+                        className={`flex items-center gap-3 rounded-xl px-3 py-2 ${
+                          activeIndex === flatIdx ? 'bg-amber-400/15' : 'hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-zinc-800">
+                          {person.profilePath && (
+                            <img
+                              src={person.profilePath}
+                              alt={person.name}
+                              className="h-full w-full object-cover"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-white line-clamp-1">{person.name}</p>
+                          <p className="text-xs text-zinc-400 line-clamp-1">{person.department}</p>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

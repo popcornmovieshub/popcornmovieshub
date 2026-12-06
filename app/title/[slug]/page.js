@@ -1130,3 +1130,71 @@ export default async function TitleDetailPage({ params }) {
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
                 You May Also Like
               </h2>
+              <Link href={categoryHref} className="text-xs font-extrabold text-amber-400 hover:underline">
+                Explore all &rarr;
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-5">
+              {similarTitles.map((rec) => {
+                const recPoster = resolveImage(rec.poster_url || rec.poster_path, 'w342');
+                const recRating = rec.imdb_rating || rec.tmdb_rating;
+                return (
+                  <Link
+                    key={rec.id}
+                    href={`/title/${rec.slug}`}
+                    className="group flex flex-col space-y-2 transition-transform duration-300 hover:-translate-y-1.5"
+                  >
+                    <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 group-hover:shadow-xl transition-all">
+                      {recPoster && (
+                        <img
+                          src={recPoster}
+                          alt={rec.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      )}
+                      {Number(recRating || 0) > 0 && (
+                        <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-xs font-extrabold text-amber-400 backdrop-blur-md">
+                          <StarIcon className="h-3 w-3" />
+                          <span>{Number(recRating).toFixed(1)}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-0.5">
+                      <h3 className="text-sm font-bold text-zinc-100 group-hover:text-amber-400 line-clamp-1">
+                        {rec.title}
+                      </h3>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        {rec.release_year || ''} &bull; {typeBadge}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 10 Unique Title-Specific FAQs */}
+        <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 sm:p-8 space-y-4">
+          <h2 className="text-xl font-bold text-white border-l-4 border-amber-400 pl-3">
+            Frequently Asked Questions About {item.title}
+          </h2>
+          <div className="divide-y divide-white/[0.08]">
+            {uniqueFaqs.map((faq, idx) => (
+              <details key={idx} className="group py-3.5" open={idx < 2}>
+                <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-sm sm:text-base font-semibold text-white group-hover:text-amber-400">
+                  <span>{faq.q}</span>
+                  <span className="text-lg font-bold text-amber-400 transition-transform group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="mt-2 text-xs sm:text-sm text-zinc-300 leading-relaxed">{faq.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -29,12 +29,17 @@ const GENRE_QUICK_LINKS = [
 async function getTvShowsRow() {
   const supabase = getSupabaseServer();
   const todayIst = getTodayIstIso();
-  const { data: mediaRows } = await supabase.from('media_items').select('*').limit(300);
+  const { data: mediaRows } = await supabase
+    .from('media_items')
+    .select(
+      'id, tmdb_id, slug, title, name, poster_url, poster_path, release_date, release_year, media_type, genres, networks, seasons_count, episodes_count, imdb_rating, tmdb_rating, popularity'
+    )
+    .order('popularity', { ascending: false })
+    .limit(150);
   const rows = Array.isArray(mediaRows) ? mediaRows : [];
   return rows
     .filter((row) => row?.slug && (row?.title || row?.name) && classifyContentType(row) === 'tv_show')
     .map((row) => normalizeMediaCard(row, todayIst))
-    .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 6);
 }
 
@@ -172,9 +177,8 @@ export default async function HomePage() {
               <Link
                 key={g.slug}
                 href={`/genre/${g.slug}`}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-black/40 px-2 py-2 sm:px-3 sm:py-2.5 text-[11px] sm:text-xs font-bold text-zinc-200 hover:border-amber-400/70 hover:bg-amber-400/10 hover:text-amber-300 transition-colors"
+                className="flex items-center justify-center rounded-xl border border-white/10 bg-black/40 px-2 py-2.5 sm:px-3 text-[11px] sm:text-xs font-bold text-zinc-200 hover:border-amber-400/70 hover:bg-amber-400/10 hover:text-amber-300 transition-colors"
               >
-                <span>{g.icon}</span>
                 <span className="truncate">{g.label}</span>
               </Link>
             ))}

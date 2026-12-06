@@ -38,7 +38,6 @@ function isSelfOrTalkAppearance(item) {
   const charLower = String(item?.character || '').toLowerCase();
   const titleLower = String(item?.title || item?.name || '').toLowerCase();
   const genreIds = Array.isArray(item?.genre_ids) ? item.genre_ids : [];
-  // TMDB Talk (10767) or News (10763)
   if (genreIds.includes(10767) || genreIds.includes(10763)) return true;
   if (
     charLower === 'self' ||
@@ -185,7 +184,6 @@ export default async function PersonProfilePage({ params }) {
     String(b.releaseDate || '0000').localeCompare(String(a.releaseDate || '0000'))
   );
 
-  // Match credits with Supabase media_items so internal links work seamlessly
   const uniqueTmdbIds = Array.from(new Set(allCredits.map((c) => c.tmdbId).filter(Boolean))).slice(
     0,
     180
@@ -211,7 +209,6 @@ export default async function PersonProfilePage({ params }) {
     localSlug: localSlugByTmdbId.get(c.tmdbId) || null,
   }));
 
-  // Top "Known For" scripted movies & web series (excluding talk shows / self appearances)
   const knownForSeen = new Set();
   const scriptedWithPosters = enrichedCredits.filter((c) => c.posterPath && !c.isTalkOrSelf);
   const poolForKnownFor =
@@ -286,9 +283,12 @@ export default async function PersonProfilePage({ params }) {
     },
   ];
 
+  const profileImgUrl = person.profile_path
+    ? `https://image.tmdb.org/t/p/w500${person.profile_path}`
+    : null;
+
   return (
     <div className="relative min-h-screen">
-      {/* Subtle Ambient Spotlight Glow */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-500/[0.08] via-amber-500/[0.02] to-transparent" />
 
       <div className="relative mx-auto max-w-7xl px-4 pt-7 pb-16 space-y-10">
@@ -314,4 +314,168 @@ export default async function PersonProfilePage({ params }) {
         <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 sm:p-8 backdrop-blur-md">
           <div className="flex flex-col md:flex-row gap-7 items-start">
             <div className="w-44 sm:w-52 shrink-0 overflow-hidden rounded-2xl ring-1 ring-white/15 bg-zinc-900 shadow-2xl shadow-black/70 aspect-[2/3]">
-              {person.profile_path ? (
+              {profileImgUrl ? (
+                <img
+                  src={profileImgUrl}
+                  alt={person.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-4xl font-black text-zinc-500">
+                  {person.name?.[0] || '?'}
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 space-y-5">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-zinc-950">
+                    {person.known_for_department || 'Celebrity'}
+                  </span>
+                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-semibold text-zinc-300">
+                    {enrichedCredits.length} Credits
+                  </span>
+                </div>
+
+                <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
+                  {person.name}
+                </h1>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {person.birthday && (
+                  <div className="rounded-xl border border-white/[0.08] bg-black/40 p-3.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      Born
+                    </p>
+                    <p className="mt-1 text-xs sm:text-sm font-semibold text-white">
+                      {person.birthday}
+                      {age ? ` (${person.deathday ? `aged ${age}` : `Age ${age}`})` : ''}
+                    </p>
+                  </div>
+                )}
+
+                {person.place_of_birth && (
+                  <div className="rounded-xl border border-white/[0.08] bg-black/40 p-3.5 sm:col-span-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      Place of Birth
+                    </p>
+                    <p className="mt-1 text-xs sm:text-sm font-semibold text-white line-clamp-1">
+                      {person.place_of_birth}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-widest text-amber-400">
+                  Biography
+                </h2>
+                <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
+                  {person.biography ||
+                    `${person.name} is a prominent figure in ${person.known_for_department || 'entertainment'}, recognized for notable work across feature films and streaming series.`}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Known For Grid */}
+        {knownFor.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
+              Known For
+            </h2>
+
+            <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-6">
+              {knownFor.map((item) => {
+                const card = (
+                  <div className="group flex flex-col space-y-2 transition-transform duration-300 hover:-translate-y-1.5 h-full">
+                    <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/75 group-hover:shadow-xl transition-all">
+                      <img
+                        src={`https://image.tmdb.org/t/p/w500${item.posterPath}`}
+                        alt={item.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                      {item.rating > 0 && (
+                        <span className="absolute top-2.5 right-2.5 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-xs font-extrabold text-amber-400 backdrop-blur-md">
+                          &#9733; {Number(item.rating).toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-0.5 space-y-0.5">
+                      <h3 className="text-xs sm:text-sm font-bold text-zinc-100 group-hover:text-amber-400 line-clamp-1">
+                        {item.title}
+                      </h3>
+                      <p className="text-[11px] text-zinc-400 line-clamp-1">
+                        {item.character ? `as ${item.character}` : item.job || item.year}
+                      </p>
+                    </div>
+                  </div>
+                );
+
+                if (item.localSlug) {
+                  return (
+                    <Link key={`kf-${item.uid}`} href={`/title/${item.localSlug}`}>
+                      {card}
+                    </Link>
+                  );
+                }
+                return <div key={`kf-${item.uid}`}>{card}</div>;
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Interactive Filmography */}
+        <PersonFilmography personName={person.name} credits={enrichedCredits} />
+
+        {/* Celebrity Photos */}
+        {profilePhotos.length > 1 && (
+          <section className="space-y-4">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
+              Photos ({profilePhotos.length})
+            </h2>
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 md:grid-cols-8">
+              {profilePhotos.map((img, i) => (
+                <div
+                  key={`${img.file_path}-${i}`}
+                  className="overflow-hidden rounded-xl ring-1 ring-white/10 bg-zinc-900 aspect-[2/3]"
+                >
+                  <img
+                    src={`https://image.tmdb.org/t/p/w300${img.file_path}`}
+                    alt={`${person.name} portrait ${i + 1}`}
+                    loading="lazy"
+                    className="h-full w-full object-cover hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Unique Celebrity FAQs */}
+        <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 sm:p-8 space-y-4">
+          <h2 className="text-xl font-bold text-white border-l-4 border-amber-400 pl-3">
+            Frequently Asked Questions About {person.name}
+          </h2>
+          <div className="divide-y divide-white/[0.08]">
+            {faqs.map((faq, idx) => (
+              <details key={idx} className="group py-3.5" open={idx < 2}>
+                <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-sm sm:text-base font-semibold text-white group-hover:text-amber-400">
+                  <span>{faq.q}</span>
+                  <span className="text-lg font-bold text-amber-400 transition-transform group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="mt-2 text-xs sm:text-sm text-zinc-300 leading-relaxed">{faq.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

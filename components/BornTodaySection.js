@@ -1,42 +1,77 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
-import { getBornTodayCelebrities, toPersonSlug } from '../lib/bornToday';
 
-export default async function BornTodaySection() {
-  const { dateLabel, people } = await getBornTodayCelebrities();
+const TABS = [
+  { id: 'all', label: 'All' },
+  { id: 'bollywood', label: 'Bollywood' },
+  { id: 'south', label: 'South' },
+  { id: 'hollywood', label: 'Hollywood' },
+  { id: 'others', label: 'Others' },
+];
 
-  if (!people || people.length === 0) return null;
+function toPersonSlug(name, id) {
+  const clean = String(name || 'celebrity')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return `${clean}-${id}`;
+}
+
+function resolveProfileImg(path) {
+  if (!path) return null;
+  return path.startsWith('http')
+    ? path
+    : `https://image.tmdb.org/t/p/w300${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
+export default function BornTodayClient({ dateLabel, byIndustry = {} }) {
+  const [activeTab, setActiveTab] = useState('all');
+
+  const currentPeople = Array.isArray(byIndustry[activeTab]) ? byIndustry[activeTab] : [];
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
             Born Today
           </h2>
+
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold text-amber-400 backdrop-blur-md">
             <span>{dateLabel}</span>
           </span>
+
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
+                  activeTab === tab.id
+                    ? 'bg-amber-400 text-zinc-950 shadow-sm'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <Link
-          href="/celebs"
-          className="text-xs font-extrabold text-amber-400 hover:underline"
-        >
+        <Link href="/celebs" className="text-xs font-extrabold text-amber-400 hover:underline">
           All Celebrities &rarr;
         </Link>
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
-        {people.map((person) => {
-          const imgSrc = person.profilePath
-            ? person.profilePath.startsWith('http')
-              ? person.profilePath
-              : `https://image.tmdb.org/t/p/w300${person.profilePath}`
-            : null;
-
+        {currentPeople.slice(0, 6).map((person) => {
+          const imgSrc = resolveProfileImg(person.profilePath);
           return (
             <Link
-              key={`born-${person.id}`}
+              key={`born-${activeTab}-${person.id}`}
               href={`/person/${toPersonSlug(person.name, person.id)}`}
               className="group flex flex-col items-center text-center rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 hover:border-amber-400/60 hover:bg-white/[0.04] transition-all duration-300 hover:-translate-y-1"
             >

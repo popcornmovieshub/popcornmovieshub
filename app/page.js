@@ -7,26 +7,12 @@ import {
   getTodayIstIso,
   normalizeMediaCard,
 } from '../lib/catalogQueries';
+import { getPopularCelebritiesByIndustry } from '../lib/bornToday';
 import BornTodaySection from '../components/BornTodaySection';
 import HeroSlider from '../components/HeroSlider';
 import PopularCelebritiesSection from '../components/PopularCelebritiesSection';
 
 export const revalidate = 3600;
-
-const SOUTH_LANGS = new Set(['te', 'ta', 'ml', 'kn']);
-
-function parseJsonArray(raw) {
-  if (Array.isArray(raw)) return raw;
-  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
-    try {
-      const p = JSON.parse(raw);
-      return Array.isArray(p) ? p : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
 
 const resolvePoster = (item) => {
   const raw = item?.poster_url || item?.poster_path;
@@ -44,138 +30,16 @@ function formatShortDate(isoDate) {
 const getTypeLabel = (t) =>
   t === 'tv_show' ? 'TV Show' : t === 'series' || t === 'tv' ? 'Web Series' : 'Movie';
 
-function detectRowIndustry(row) {
-  const ind = String(row?.industry || '').toLowerCase();
-  const lang = String(row?.original_language || row?.language || '').toLowerCase();
-  if (ind.includes('bollywood') || lang === 'hi') return 'bollywood';
-  if (ind.includes('south') || SOUTH_LANGS.has(lang)) return 'south';
-  if (ind.includes('hollywood') || lang === 'en') return 'hollywood';
-  return 'other';
-}
-
-async function fetchTmdbPopularPeople(limit = 6) {
-  const key =
-    process.env.TMDB_API_KEY ||
-    process.env.NEXT_PUBLIC_TMDB_API_KEY ||
-    process.env.TMDB_ACCESS_TOKEN ||
-    process.env.TMDB_READ_ACCESS_TOKEN ||
-    '';
-  if (!key) return [];
-  try {
-    const isBearer = String(key).length > 45;
-    const url = isBearer
-      ? 'https://api.themoviedb.org/3/person/popular?language=en-US&page=1'
-      : `https://api.themoviedb.org/3/person/popular?language=en-US&page=1&api_key=${encodeURIComponent(key)}`;
-    const res = await fetch(url, { headers: isBearer ? { Authorization: `Bearer ${key}` } : {}, next: { revalidate: 86400 } });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data?.results || [])
-      .filter((p) => p?.id && p?.name && p?.profile_path)
-      .slice(0, limit)
-      .map((p) => ({
-        id: Number(p.id),
-        name: p.name,
-        profilePath: p.profile_path,
-        roleLabel: p.known_for_department || 'Actor',
-        knownFor: p.known_for?.[0]?.title || p.known_for?.[0]?.name || '',
-      }));
-  } catch {
-    return [];
-  }
-}
-
-async function getHomepageExtras() {
+async function getTvShowsRow() {
   const supabase = getSupabaseServer();
   const todayIst = getTodayIstIso();
-  const { data: mediaRows } = await supabase.from('media_items').select('*').limit(350);
-
+  const { data: mediaRows } = await supabase.from('media_items').select('*').limit(300);
   const rows = Array.isArray(mediaRows) ? mediaRows : [];
-  const tvShows = rows
+  return rows
     .filter((row) => row?.slug && (row?.title || row?.name) && classifyContentType(row) === 'tv_show')
     .map((row) => normalizeMediaCard(row, todayIst))
     .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 6);
-
-  const buckets = {
-    bollywood: new Map(),
-    south: new Map(),
-    hollywood: new Map(),
-  };
-
-  for (const row of rows) {
-    const bucketKey = detectRowIndustry(row);
-    if (!buckets[bucketKey]) continue;
-    const targetMap = buckets[bucketKey];
-    const w = Number(row.popularity || row.vote_count || 1);
-
-    const people = [
-      ...parseJsonArray(row.cast_data || row.cast).slice(0, 5).map((p) => ({ ...p, role: 'Actor' })),
-      ...parseJsonArray(row.crew_data || row.crew)
-        .filter((c) => c?.job === 'Director')
-        .slice(0, 1)
-        .map((p) => ({ ...p, role: 'Director' })),
-    ];
-
-    for (const p of people) {
-      const pid = Number(p?.id || p?.person_id);
-      const pname = p?.name || p?.full_name;
-      const img = p?.profile_path || p?.profile_url;
-      if (!pid || !pname || !img) continue;
-      const ex = targetMap.get(pid);
-      if (ex) {
-        ex.score += w;
-      } else {
-        targetMap.set(pid, {
-          id: pid,
-          name: pname,
-          profilePath: img,
-          roleLabel: p.role,
-          knownFor: row.title || row.name || '',
-          score: w,
-        });
-      }
-    }
-  }
-
-  const bollywoodStars = Array.from(buckets.bollywood.values())
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
-  const southStars = Array.from(buckets.south.values())
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
-  const hollywoodStars = Array.from(buckets.hollywood.values())
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
-
-  if (hollywoodStars.length < 6) {
-    for (const fs of await fetchTmdbPopularPeople(6)) {
-      if (hollywoodStars.length >= 6) break;
-      if (!hollywoodStars.some((s) => s.id === fs.id)) hollywoodStars.push(fs);
-    }
-  }
-
-  // Balanced "All" mix: 2 Bollywood + 2 South + 2 Hollywood
-  const allMix = [];
-  const seenAll = new Set();
-  for (let i = 0; i < 6; i++) {
-    for (const group of [bollywoodStars, southStars, hollywoodStars]) {
-      const star = group[i];
-      if (star && !seenAll.has(star.id) && allMix.length < 6) {
-        seenAll.add(star.id);
-        allMix.push(star);
-      }
-    }
-  }
-
-  return {
-    tvShows,
-    starsByIndustry: {
-      all: allMix,
-      bollywood: bollywoodStars,
-      south: southStars,
-      hollywood: hollywoodStars,
-    },
-  };
 }
 
 function MediaRowSection({ title, subtitle, href, linkLabel = 'View All', items = [], isUpcomingRow = false }) {
@@ -241,16 +105,18 @@ function MediaRowSection({ title, subtitle, href, linkLabel = 'View All', items 
 }
 
 export default async function HomePage() {
-  const [trendingReleased, bMovies, bSeries, hMovies, hSeries, southAll, upcomingAll, extras] = await Promise.all([
-    getReleasedTrending(12),
-    getHubCatalog({ industry: 'bollywood', mediaType: 'movie' }),
-    getHubCatalog({ industry: 'bollywood', mediaType: 'series' }),
-    getHubCatalog({ industry: 'hollywood', mediaType: 'movie' }),
-    getHubCatalog({ industry: 'hollywood', mediaType: 'series' }),
-    getHubCatalog({ industry: 'south', mediaType: 'scripted' }),
-    getHubCatalog({ industry: 'all', mediaType: 'scripted', upcomingOnly: true }),
-    getHomepageExtras(),
-  ]);
+  const [trendingReleased, bMovies, bSeries, hMovies, hSeries, southAll, upcomingAll, tvShows, starsByIndustry] =
+    await Promise.all([
+      getReleasedTrending(12),
+      getHubCatalog({ industry: 'bollywood', mediaType: 'movie' }),
+      getHubCatalog({ industry: 'bollywood', mediaType: 'series' }),
+      getHubCatalog({ industry: 'hollywood', mediaType: 'movie' }),
+      getHubCatalog({ industry: 'hollywood', mediaType: 'series' }),
+      getHubCatalog({ industry: 'south', mediaType: 'scripted' }),
+      getHubCatalog({ industry: 'all', mediaType: 'scripted', upcomingOnly: true }),
+      getTvShowsRow(),
+      getPopularCelebritiesByIndustry(),
+    ]);
 
   const bollywoodMovies = bMovies.filter((i) => !i.isUpcoming).slice(0, 6);
   const bollywoodSeries = bSeries.filter((i) => !i.isUpcoming).slice(0, 6);
@@ -279,10 +145,10 @@ export default async function HomePage() {
         <MediaRowSection title="South Indian Cinema" subtitle="Telugu, Tamil, Malayalam & Kannada hits" href="/south-movies" linkLabel="Explore South Cinema" items={southBlockbusters} />
         <MediaRowSection title="Most Anticipated Upcoming Releases" subtitle="Upcoming Bollywood, Hollywood & South releases with release dates & cast" href="/upcoming" linkLabel="Full Release Calendar" items={mostAnticipatedUpcoming} isUpcomingRow />
 
-        <PopularCelebritiesSection starsByIndustry={extras.starsByIndustry} />
+        <PopularCelebritiesSection starsByIndustry={starsByIndustry} />
 
         <BornTodaySection />
-        <MediaRowSection title="TV & Reality Shows" subtitle="Daily TV serials, reality competitions & talk shows" href="/tv-shows" linkLabel="All TV Shows" items={extras.tvShows} />
+        <MediaRowSection title="TV & Reality Shows" subtitle="Daily TV serials, reality competitions & talk shows" href="/tv-shows" linkLabel="All TV Shows" items={tvShows} />
       </div>
     </div>
   );

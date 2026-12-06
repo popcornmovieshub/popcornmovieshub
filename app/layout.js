@@ -16,6 +16,9 @@ export const metadata = {
   alternates: {
     canonical: './',
   },
+  verification: {
+    google: 'jNLvXY1ZzFSHOCnmXGwm2iJhChEmSWYw6Sb-n8OuETM',
+  },
   title: {
     default: 'PopcornMoviesHub — Bollywood, Hollywood & South Movies, Web Series & OTT Guide',
     template: '%s | PopcornMoviesHub',

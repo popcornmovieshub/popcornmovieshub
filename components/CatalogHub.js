@@ -60,6 +60,14 @@ function parseGenres(raw) {
   return [];
 }
 
+function extractYoutubeKey(rawVal) {
+  if (!rawVal) return null;
+  const str = String(rawVal).trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
+  const m = str.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
 function matchesGenre(itemGenres, target) {
   if (!target || target === 'All Genres') return true;
   const t = target.toLowerCase();
@@ -89,53 +97,72 @@ function matchesLang(langCode, langFilter) {
   return code === langFilter;
 }
 
-function TitleCard({ item, badgeLabel }) {
+function TitleCard({ item, badgeLabel, onWatchTrailer, isLoading }) {
   const poster = resolvePoster(item.poster_url || item.poster_path);
   const rating = item.imdb_rating || item.tmdb_rating;
 
   return (
-    <Link
-      href={`/title/${item.slug}`}
-      className="group overflow-hidden rounded-xl border border-white/10 bg-zinc-900/70 hover:border-amber-400/60 transition-all flex flex-col"
-    >
-      <div className="relative aspect-[2/3] overflow-hidden bg-zinc-800">
-        {poster ? (
-          <img
-            src={poster}
-            alt={item.title}
-            loading="lazy"
-            className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center p-3 text-center text-xs text-zinc-500">
-            {item.title}
-          </div>
-        )}
+    <div className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-2 sm:p-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] backdrop-blur-md hover:border-amber-400/75 hover:from-amber-500/[0.07] hover:to-white/[0.03] hover:shadow-[0_14px_40px_rgba(251,191,36,0.16)] transition-all duration-300 sm:hover:-translate-y-1.5">
+      <div>
+        <Link
+          href={`/title/${item.slug}`}
+          className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/80 transition-all"
+        >
+          {poster ? (
+            <img
+              src={poster}
+              alt={item.title}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-950 p-3 text-center text-xs text-zinc-400">
+              {item.title}
+            </div>
+          )}
 
-        {rating > 0 && (
-          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-md bg-black/85 px-2 py-0.5 text-xs font-bold text-amber-400">
-            <svg className="h-3 w-3 fill-amber-400" viewBox="0 0 24 24">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-            </svg>
-            {Number(rating).toFixed(1)}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
+
+          {rating > 0 && (
+            <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/80 px-2 py-0.5 text-[11px] sm:text-xs font-extrabold text-amber-400 backdrop-blur-md">
+              <svg className="h-3 w-3 fill-amber-400" viewBox="0 0 24 24">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              {Number(rating).toFixed(1)}
+            </span>
+          )}
+
+          <span className="absolute bottom-2 left-2 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-zinc-200 backdrop-blur-md">
+            {badgeLabel}
           </span>
-        )}
+        </Link>
 
-        <span className="absolute bottom-2 left-2 rounded bg-black/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
-          {badgeLabel}
-        </span>
-      </div>
-
-      <div className="p-3 space-y-1 flex-1 flex flex-col justify-between">
-        <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-400 line-clamp-1">
-          {item.title}
-        </h3>
-        <div className="flex items-center justify-between text-[11px] text-zinc-400">
-          <span>{item.release_year || 'TBA'}</span>
-          <span className="uppercase">{item.original_language || 'EN'}</span>
+        <div className="mt-2.5 space-y-0.5 px-0.5">
+          <Link
+            href={`/title/${item.slug}`}
+            className="block text-xs sm:text-sm font-bold text-white group-hover:text-amber-300 transition-colors line-clamp-1"
+          >
+            {item.title}
+          </Link>
+          <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-zinc-400">
+            <span>{item.release_year || 'TBA'}</span>
+            <span className="uppercase">{item.original_language || 'EN'}</span>
+          </div>
         </div>
       </div>
-    </Link>
+
+      <button
+        type="button"
+        onClick={() => onWatchTrailer(item)}
+        disabled={isLoading}
+        className="cursor-pointer mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] py-2 px-2.5 text-[11px] font-bold text-zinc-200 active:scale-95 hover:border-amber-400 hover:bg-gradient-to-r hover:from-amber-400 hover:to-amber-500 hover:text-zinc-950 transition-all duration-200"
+      >
+        <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="5 3 19 12 5 21 5 3" />
+        </svg>
+        <span className="truncate">{isLoading ? 'Loading...' : 'Watch Trailer'}</span>
+      </button>
+    </div>
   );
 }
 
@@ -154,6 +181,63 @@ export default function CatalogHub({
   const [selectedLang, setSelectedLang] = useState(initialLang || 'all');
   const [selectedSort, setSelectedSort] = useState(initialSort || 'trending');
   const [visibleCount, setVisibleCount] = useState(24);
+  const [activeTrailer, setActiveTrailer] = useState(null);
+  const [loadingId, setLoadingId] = useState(null);
+
+  async function handleWatchTrailer(item) {
+    const existingKey = extractYoutubeKey(
+      item.trailerKey || item.trailer_key || item.trailer_url || item.youtube_id
+    );
+    if (existingKey) {
+      setActiveTrailer({ title: item.title, slug: item.slug, youtubeKey: existingKey });
+      return;
+    }
+
+    const apiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY || '';
+    const tid = item.tmdb_id || item.id;
+
+    if (apiKey && tid) {
+      setLoadingId(item.id);
+      try {
+        const mediaSegment = item.media_type === 'movie' ? 'movie' : 'tv';
+        const isBearer = String(apiKey).length > 45;
+        const baseUrl = `https://api.themoviedb.org/3/${mediaSegment}/${tid}/videos?language=en-US`;
+        const finalUrl = isBearer ? baseUrl : `${baseUrl}&api_key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(finalUrl, {
+          headers: isBearer ? { Authorization: `Bearer ${apiKey}` } : {},
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const results = data?.results || [];
+          const ytVid =
+            results.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) ||
+            results.find((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser')) ||
+            results.find((v) => v.site === 'YouTube');
+
+          if (ytVid?.key) {
+            setLoadingId(null);
+            setActiveTrailer({ title: item.title, slug: item.slug, youtubeKey: ytVid.key });
+            return;
+          }
+        }
+      } catch {}
+      setLoadingId(null);
+    }
+
+    setActiveTrailer({
+      title: item.title,
+      slug: item.slug,
+      searchQuery: `${item.title} ${item.release_year || ''} official trailer`.trim(),
+    });
+  }
+
+  const getEmbedUrl = (modalItem) => {
+    if (modalItem.youtubeKey) {
+      return `https://www.youtube.com/embed/${modalItem.youtubeKey}?autoplay=1&rel=0`;
+    }
+    const q = encodeURIComponent(modalItem.searchQuery || `${modalItem.title} official trailer`);
+    return `https://www.youtube.com/embed?listType=search&list=${q}&autoplay=1`;
+  };
 
   const normalizedItems = useMemo(
     () =>
@@ -263,226 +347,102 @@ export default function CatalogHub({
   }, [normalizedItems, badgeLabel]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:py-10 pb-16 space-y-8">
-      {/* Page Header */}
-      <div className="space-y-2 border-b border-white/10 pb-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-md bg-amber-400 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wide text-black">
-            {badgeLabel} Hub
-          </span>
-        </div>
-        <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">{heading}</h1>
-        <p className="text-xs sm:text-sm text-zinc-400 max-w-2xl">{subtitle}</p>
-      </div>
+    <div className="relative min-h-screen">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-amber-500/[0.08] via-amber-500/[0.02] to-transparent" />
 
-      {/* Multi-Filter Control Bar */}
-      <section className="rounded-2xl border border-white/10 bg-zinc-900/70 p-4 sm:p-5 space-y-4">
-        {/* Quick Year Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-zinc-400 mr-1">
-            Year:
-          </span>
-          {YEAR_OPTIONS.map((yr) => {
-            const active = selectedYear === yr.key;
-            return (
-              <button
-                key={yr.key}
-                type="button"
-                onClick={() => applyFilter({ year: yr.key })}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-amber-400 text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25'
-                }`}
-              >
-                {yr.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Quick Genre Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-zinc-400 mr-1">
-            Genre:
-          </span>
-          {GENRE_OPTIONS.map((g) => {
-            const active = selectedGenre === g;
-            return (
-              <button
-                key={g}
-                type="button"
-                onClick={() => applyFilter({ genre: g })}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-amber-400 text-black'
-                    : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25'
-                }`}
-              >
-                {g}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Language + Sort + Reset Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+      <div className="relative mx-auto max-w-7xl px-3.5 sm:px-4 py-7 sm:py-10 pb-16 space-y-7">
+        {/* Page Header */}
+        <div className="space-y-2 border-b border-white/[0.08] pb-5">
           <div className="flex flex-wrap items-center gap-2">
-            {LANG_OPTIONS.map((l) => {
-              const active = selectedLang === l.key;
+            <span className="rounded-md bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-black">
+              {badgeLabel} Hub
+            </span>
+          </div>
+          <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight">{heading}</h1>
+          <p className="text-xs sm:text-sm text-zinc-400 max-w-2xl">{subtitle}</p>
+        </div>
+
+        {/* Multi-Filter Control Bar */}
+        <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3.5 sm:p-5 backdrop-blur-xl space-y-3.5">
+          {/* Quick Year Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            <span className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-zinc-400 mr-1">
+              Year:
+            </span>
+            {YEAR_OPTIONS.map((yr) => {
+              const active = selectedYear === yr.key;
               return (
                 <button
-                  key={l.key}
+                  key={yr.key}
                   type="button"
-                  onClick={() => applyFilter({ lang: l.key })}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  onClick={() => applyFilter({ year: yr.key })}
+                  className={`cursor-pointer shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                     active
-                      ? 'border border-amber-400/60 bg-amber-400/15 text-amber-300'
-                      : 'border border-white/10 bg-zinc-950 text-zinc-300 hover:border-white/25'
+                      ? 'bg-amber-400 text-black font-bold'
+                      : 'border border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/25'
                   }`}
                 >
-                  {l.label}
+                  {yr.label}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <label htmlFor="hub-sort" className="text-xs font-semibold text-zinc-400">
-              Sort:
-            </label>
-            <select
-              id="hub-sort"
-              value={selectedSort}
-              onChange={(e) => applyFilter({ sort: e.target.value })}
-              className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
-            >
-              {SORT_OPTIONS.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-
-            {isFiltered && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 transition-colors"
-              >
-                Reset Filters
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* VIEW 1: Filtered Results Grid */}
-      {isFiltered ? (
-        <section className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
-              Filtered Results ({filteredItems.length})
-            </h2>
-            <span className="text-xs text-zinc-400">
-              {selectedYear !== 'all' ? `${selectedYear} • ` : ''}
-              {selectedGenre !== 'All Genres' ? `${selectedGenre} • ` : ''}
-              {selectedLang !== 'all' ? `${selectedLang.toUpperCase()}` : 'All Languages'}
+          {/* Quick Genre Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            <span className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-zinc-400 mr-1">
+              Genre:
             </span>
+            {GENRE_OPTIONS.map((g) => {
+              const active = selectedGenre === g;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => applyFilter({ genre: g })}
+                  className={`cursor-pointer shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-amber-400 text-black font-bold'
+                      : 'border border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/25'
+                  }`}
+                >
+                  {g}
+                </button>
+              );
+            })}
           </div>
 
-          {filteredItems.length === 0 ? (
-            <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-10 text-center space-y-3">
-              <p className="text-sm text-zinc-300">
-                No {badgeLabel.toLowerCase()} titles matched this exact Year + Genre combination yet.
-              </p>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="rounded-xl bg-amber-400 px-5 py-2 text-xs font-extrabold text-black hover:bg-amber-300"
-              >
-                View All {badgeLabel} Sections
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
-                {filteredItems.slice(0, visibleCount).map((item) => (
-                  <TitleCard key={item.id} item={item} badgeLabel={badgeLabel} />
-                ))}
-              </div>
-
-              {visibleCount < filteredItems.length && (
-                <div className="pt-4 text-center">
+          {/* Language + Sort + Reset Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-white/10">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+              {LANG_OPTIONS.map((l) => {
+                const active = selectedLang === l.key;
+                return (
                   <button
+                    key={l.key}
                     type="button"
-                    onClick={() => setVisibleCount((prev) => prev + 24)}
-                    className="rounded-xl border border-white/15 bg-zinc-900 px-6 py-2.5 text-xs font-bold text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
+                    onClick={() => applyFilter({ lang: l.key })}
+                    className={`cursor-pointer shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border border-amber-400/60 bg-amber-400/15 text-amber-300'
+                        : 'border border-white/10 bg-zinc-950/80 text-zinc-300 hover:border-white/25'
+                    }`}
                   >
-                    Load More ({filteredItems.length - visibleCount} remaining)
+                    {l.label}
                   </button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      ) : (
-        /* VIEW 2: Default Curated Year & Genre Sections + Complete Catalog */
-        <div className="space-y-12">
-          {curatedSections.map((section) => (
-            <section key={section.id} className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
-                  {section.title}
-                </h2>
-                <button
-                  type="button"
-                  onClick={section.onSeeAll}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 hover:underline"
-                >
-                  <span>See All</span>
-                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
-                {section.items.map((item) => (
-                  <TitleCard key={`${section.id}-${item.id}`} item={item} badgeLabel={badgeLabel} />
-                ))}
-              </div>
-            </section>
-          ))}
-
-          {/* Full Catalog Grid at Bottom */}
-          <section className="space-y-4 pt-4 border-t border-white/10">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">
-                Explore All {badgeLabel}
-              </h2>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
-              {normalizedItems.slice(0, visibleCount).map((item) => (
-                <TitleCard key={`all-${item.id}`} item={item} badgeLabel={badgeLabel} />
-              ))}
-            </div>
-
-            {visibleCount < normalizedItems.length && (
-              <div className="pt-4 text-center">
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount((prev) => prev + 24)}
-                  className="rounded-xl border border-white/15 bg-zinc-900 px-6 py-2.5 text-xs font-bold text-white hover:border-amber-400 hover:text-amber-400 transition-colors"
-                >
-                  Load More ({normalizedItems.length - visibleCount} remaining)
-                </button>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-    </div>
-  );
-}
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="hub-sort" className="text-xs font-semibold text-zinc-400">
+                Sort:
+              </label>
+              <select
+                id="hub-sort"
+                value={selectedSort}
+                onChange={(e) => applyFilter({ sort: e.target.value })}
+                className="rounded-lg border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
+              >
+                {SORT_OPTIONS.map((s) => (
+                  <option key={

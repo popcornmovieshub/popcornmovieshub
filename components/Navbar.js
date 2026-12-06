@@ -37,6 +37,14 @@ export default function Navbar() {
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
+  async function handleSignOut() {
+    await supabaseClient.auth.signOut();
+    setUser(null);
+    setMenuOpen(false);
+    router.push('/login');
+    router.refresh();
+  }
+
   useEffect(() => {
     function handleGlobalShortcut(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -237,8 +245,8 @@ export default function Navbar() {
             </kbd>
           </button>
 
-          {/* Right: Mobile Search Icon + Watchlist + Auth */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {/* Right: Mobile Search Icon + Watchlist + Profile / Sign Out */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
@@ -259,12 +267,26 @@ export default function Navbar() {
             </Link>
 
             {user ? (
-              <Link
-                href="/watchlist"
-                className="max-w-[88px] sm:max-w-[140px] truncate rounded-lg border border-amber-400/30 bg-zinc-900 px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-amber-400"
-              >
-                {user.email?.split('@')[0] || 'Account'}
-              </Link>
+              <>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-zinc-900 px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-amber-400 hover:bg-amber-400/10 transition-colors"
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                  <span>Profile</span>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="cursor-pointer rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition-colors"
+                >
+                  Sign Out
+                </button>
+              </>
             ) : (
               <Link
                 href="/login"
@@ -310,6 +332,24 @@ export default function Navbar() {
                 >
                   Explore Catalog
                 </Link>
+                {user && (
+                  <>
+                    <Link
+                      href="/login"
+                      onClick={() => setMenuOpen(false)}
+                      className="rounded-lg border border-amber-400/35 bg-zinc-900 px-3 py-1.5 text-xs font-bold text-amber-400"
+                    >
+                      My Profile
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="cursor-pointer rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-300"
+                    >
+                      Sign Out
+                    </button>
+                  </>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 text-xs">

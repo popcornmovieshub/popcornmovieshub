@@ -8,6 +8,14 @@ export default function WatchTrailersSection({ trailers = [] }) {
 
   if (!trailers || trailers.length === 0) return null;
 
+  const getEmbedUrl = (item) => {
+    if (item.youtubeKey) {
+      return `https://www.youtube.com/embed/${item.youtubeKey}?autoplay=1&rel=0`;
+    }
+    const q = encodeURIComponent(item.searchQuery || `${item.title} official trailer`);
+    return `https://www.youtube.com/embed?listType=search&list=${q}&autoplay=1`;
+  };
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -34,28 +42,28 @@ export default function WatchTrailersSection({ trailers = [] }) {
         {trailers.slice(0, 4).map((item) => {
           const thumb =
             item.backdropUrl ||
-            `https://i.ytimg.com/vi/${item.youtubeKey}/hqdefault.jpg`;
+            (item.youtubeKey ? `https://i.ytimg.com/vi/${item.youtubeKey}/hqdefault.jpg` : null);
 
           return (
             <div
               key={`trailer-${item.id}`}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:border-amber-400/60 hover:bg-white/[0.04] transition-all duration-300 hover:-translate-y-1.5"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:border-amber-400/70 hover:bg-white/[0.05] hover:shadow-2xl hover:shadow-amber-500/15 transition-all duration-300 hover:-translate-y-1.5"
             >
-              {/* 16:9 Thumbnail with Play Button */}
               <button
                 type="button"
                 onClick={() => setActiveTrailer(item)}
                 className="cursor-pointer relative aspect-video w-full overflow-hidden bg-zinc-900 text-left"
               >
-                <img
-                  src={thumb}
-                  alt={`${item.title} Official Trailer`}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
+                {thumb && (
+                  <img
+                    src={thumb}
+                    alt={`${item.title} Official Trailer`}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
 
-                {/* Center Play Circle */}
                 <div className="absolute inset-0 flex items-center justify-center">
                   <span className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-400 text-zinc-950 shadow-xl shadow-black/60 ring-4 ring-black/30 transition-transform duration-300 group-hover:scale-110">
                     <svg className="h-5 w-5 translate-x-0.5" viewBox="0 0 24 24" fill="currentColor">
@@ -75,7 +83,6 @@ export default function WatchTrailersSection({ trailers = [] }) {
                 )}
               </button>
 
-              {/* Card Footer */}
               <div className="flex flex-1 items-center justify-between gap-2 p-3.5">
                 <div className="min-w-0">
                   <Link
@@ -102,7 +109,6 @@ export default function WatchTrailersSection({ trailers = [] }) {
         })}
       </div>
 
-      {/* Inline YouTube Trailer Modal */}
       {activeTrailer && (
         <div
           onClick={() => setActiveTrailer(null)}
@@ -137,7 +143,7 @@ export default function WatchTrailersSection({ trailers = [] }) {
 
             <div className="relative aspect-video w-full bg-black">
               <iframe
-                src={`https://www.youtube.com/embed/${activeTrailer.youtubeKey}?autoplay=1&rel=0`}
+                src={getEmbedUrl(activeTrailer)}
                 title={activeTrailer.title}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen

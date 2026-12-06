@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import TrailerModal from './TrailerModal';
 
 const YEAR_OPTIONS = [
   { key: 'all', label: 'All Years' },
@@ -48,14 +49,6 @@ function parseGenres(raw) {
   if (Array.isArray(raw)) return raw.map((g) => (typeof g === 'string' ? g : g?.name)).filter(Boolean);
   if (typeof raw === 'string') return raw.split(',').map((s) => s.trim()).filter(Boolean);
   return [];
-}
-
-function extractYoutubeKey(rawVal) {
-  if (!rawVal) return null;
-  const str = String(rawVal).trim();
-  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
-  const m = str.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
-  return m ? m[1] : null;
 }
 
 function matchesGenre(itemGenres, target) {
@@ -168,46 +161,33 @@ export default function CatalogHub({
   const [loadingId, setLoadingId] = useState(null);
 
   async function handleWatchTrailer(item) {
-    const existingKey = extractYoutubeKey(item.trailerKey || item.trailer_key || item.trailer_url || item.youtube_id);
-    if (existingKey) {
-      setActiveTrailer({ title: item.title, slug: item.slug, youtubeKey: existingKey });
-      return;
-    }
-
-    const apiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY || '';
-    const tid = item.tmdb_id || item.id;
-
-    if (apiKey && tid) {
-      setLoadingId(item.id);
-      try {
-        const seg = item.media_type === 'movie' ? 'movie' : 'tv';
-        const isBearer = String(apiKey).length > 45;
-        const url = isBearer
-          ? `https://api.themoviedb.org/3/${seg}/${tid}/videos?language=en-US`
-          : `https://api.themoviedb.org/3/${seg}/${tid}/videos?language=en-US&api_key=${encodeURIComponent(apiKey)}`;
-        const res = await fetch(url, { headers: isBearer ? { Authorization: `Bearer ${apiKey}` } : {} });
-        if (res.ok) {
-          const data = await res.json();
-          const list = data?.results || [];
-          const vid =
-            list.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) ||
-            list.find((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser')) ||
-            list.find((v) => v.site === 'YouTube');
-          if (vid?.key) {
-            setLoadingId(null);
-            setActiveTrailer({ title: item.title, slug: item.slug, youtubeKey: vid.key });
-            return;
-          }
-        }
-      } catch {}
+    setLoadingId(item.id || item.slug);
+    try {
+      const params = new URLSearchParams({
+        slug: item.slug || '',
+        title: item.title || '',
+        year: String(item.release_year || ''),
+        type: item.media_type === 'movie' ? 'movie' : 'tv',
+        tmdbId: String(item.tmdb_id || ''),
+      });
+      const res = await fetch(`/api/trailer?${params.toString()}`);
+      const data = res.ok ? await res.json() : {};
+      setActiveTrailer({
+        title: item.title,
+        slug: item.slug,
+        year: item.release_year,
+        youtubeKey: data?.youtubeKey || null,
+      });
+    } catch {
+      setActiveTrailer({
+        title: item.title,
+        slug: item.slug,
+        year: item.release_year,
+        youtubeKey: null,
+      });
+    } finally {
       setLoadingId(null);
     }
-
-    setActiveTrailer({
-      title: item.title,
-      slug: item.slug,
-      searchQuery: `${item.title} ${item.release_year || ''} official trailer`.trim(),
-    });
   }
 
   const normalizedItems = useMemo(
@@ -373,7 +353,7 @@ export default function CatalogHub({
               <>
                 <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-6">
                   {filteredItems.slice(0, visibleCount).map((item) => (
-                    <TitleCard key={item.id} item={item} badgeLabel={badgeLabel} onWatchTrailer={handleWatchTrailer} isLoading={loadingId === item.id} />
+                    <TitleCard key={item.id} item={item} badgeLabel={badgeLabel} onWatchTrailer={handleWatchTrailer} isLoading={loadingId === (item.id || item.slug)} />
                   ))}
                 </div>
                 {visibleCount < filteredItems.length && (
@@ -398,7 +378,7 @@ export default function CatalogHub({
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-6">
                   {section.items.map((item) => (
-                    <TitleCard key={`${section.id}-${item.id}`} item={item} badgeLabel={badgeLabel} onWatchTrailer={handleWatchTrailer} isLoading={loadingId === item.id} />
+                    <TitleCard key={`${section.id}-${item.id}`} item={item} badgeLabel={badgeLabel} onWatchTrailer={handleWatchTrailer} isLoading={loadingId === (item.id || item.slug)} />
                   ))}
                 </div>
               </section>
@@ -408,7 +388,7 @@ export default function CatalogHub({
               <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white border-l-4 border-amber-400 pl-3">Explore All {badgeLabel}</h2>
               <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-6">
                 {normalizedItems.slice(0, visibleCount).map((item) => (
-                  <TitleCard key={`all-${item.id}`} item={item} badgeLabel={badgeLabel} onWatchTrailer={handleWatchTrailer} isLoading={loadingId === item.id} />
+                  <TitleCard key={`all-${item.id}`} item={item} badgeLabel={badgeLabel} onWatchTrailer={handleWatchTrailer} isLoading={loadingId === (item.id || item.slug)} />
                 ))}
               </div>
               {visibleCount < normalizedItems.length && (
@@ -423,32 +403,7 @@ export default function CatalogHub({
         )}
       </div>
 
-      {activeTrailer && (
-        <div onClick={() => setActiveTrailer(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-xl">
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-4xl overflow-hidden rounded-2xl border border-amber-400/30 bg-zinc-950 shadow-2xl">
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3.5 py-3 sm:px-5">
-              <h3 className="text-xs sm:text-base font-bold text-white line-clamp-1">{activeTrailer.title} — Official Trailer</h3>
-              <div className="flex shrink-0 items-center gap-3">
-                <Link href={`/title/${activeTrailer.slug}`} className="text-[11px] sm:text-xs font-bold text-amber-400 hover:underline">Open Page &rarr;</Link>
-                <button type="button" onClick={() => setActiveTrailer(null)} className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-bold text-zinc-100 hover:bg-amber-400 hover:text-zinc-950">✕ Close</button>
-              </div>
-            </div>
-            <div className="relative aspect-video w-full bg-black">
-              <iframe
-                src={
-                  activeTrailer.youtubeKey
-                    ? `https://www.youtube.com/embed/${activeTrailer.youtubeKey}?autoplay=1&rel=0`
-                    : `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(activeTrailer.searchQuery)}&autoplay=1`
-                }
-                title={activeTrailer.title}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                className="h-full w-full border-0"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <TrailerModal trailer={activeTrailer} onClose={() => setActiveTrailer(null)} />
     </div>
   );
 }

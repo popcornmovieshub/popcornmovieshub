@@ -1,8 +1,10 @@
+import Script from 'next/script';
 import './globals.css';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 
 const SITE_URL = 'https://popcornmovieshub.vercel.app';
+const GTM_ID = 'GTM-NSXB9LPJ';
 
 export const viewport = {
   width: 'device-width',
@@ -70,8 +72,31 @@ export default function RootLayout({ children }) {
       <head>
         <link rel="preconnect" href="https://image.tmdb.org" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://image.tmdb.org" />
+        <link rel="preconnect" href="https://www.googletagmanager.com" />
       </head>
       <body className="min-h-screen w-full overflow-x-hidden bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-400 selection:text-zinc-950 flex flex-col">
+        <Script id="gtm-init" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+            function gtag(){window.dataLayer.push(arguments);}
+            gtag('js', new Date());
+          `}
+        </Script>
+        <Script
+          id="gtm-script"
+          src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`}
+          strategy="afterInteractive"
+        />
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+            height="0"
+            width="0"
+            style={{ display: 'none', visibility: 'hidden' }}
+          />
+        </noscript>
+
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalJsonLd) }}

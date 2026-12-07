@@ -122,11 +122,11 @@ export default async function sitemap() {
     const [batch1, batch2] = await Promise.all([
       supabase
         .from('media_items')
-        .select('slug, created_at, cast_data, crew_data')
+        .select('slug, updated_at, created_at, cast_data, cast_members, crew_data')
         .range(0, 999),
       supabase
         .from('media_items')
-        .select('slug, created_at, cast_data, crew_data')
+        .select('slug, updated_at, created_at, cast_data, cast_members, crew_data')
         .range(1000, 1999),
     ]);
 
@@ -134,7 +134,7 @@ export default async function sitemap() {
 
     for (const row of rows) {
       if (!row?.slug) continue;
-      const lastMod = row.created_at || now;
+      const lastMod = row.updated_at || row.created_at || now;
       titleRoutes.push({
         url: `${siteUrl}/title/${row.slug}`,
         lastModified: new Date(lastMod),
@@ -142,10 +142,12 @@ export default async function sitemap() {
         priority: 0.85,
       });
 
-      const castArr = parseJsonArray(row.cast_data).slice(0, 6);
+      const primaryCast = parseJsonArray(row.cast_data);
+      const secondaryCast = parseJsonArray(row.cast_members);
+      const castArr = (primaryCast.length > 0 ? primaryCast : secondaryCast).slice(0, 10);
       const crewArr = parseJsonArray(row.crew_data)
         .filter((c) => c?.job === 'Director')
-        .slice(0, 1);
+        .slice(0, 2);
 
       for (const person of [...castArr, ...crewArr]) {
         const pid = Number(person?.id || person?.person_id || person?.tmdb_id);
@@ -155,11 +157,11 @@ export default async function sitemap() {
       }
     }
   } catch {
-    // Fallback gracefully with core celeb routes if DB query times out
+    // Keep static + core celeb routes if DB fails
   }
 
   const celebRoutes = Array.from(celebMap.values())
-    .slice(0, 1500)
+    .slice(0, 3000)
     .map((personUrl) => ({
       url: personUrl,
       lastModified: now,

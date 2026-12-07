@@ -2,6 +2,31 @@ import { getSupabaseServer } from '../lib/supabaseServer';
 
 export const revalidate = 3600;
 
+const CORE_CELEB_FALLBACKS = [
+  { id: 35742, name: 'Shah Rukh Khan' },
+  { id: 53975, name: 'Deepika Padukone' },
+  { id: 85034, name: 'Ranbir Kapoor' },
+  { id: 1108120, name: 'Alia Bhatt' },
+  { id: 42802, name: 'Salman Khan' },
+  { id: 78749, name: 'Hrithik Roshan' },
+  { id: 108215, name: 'Allu Arjun' },
+  { id: 237045, name: 'Prabhas' },
+  { id: 148037, name: 'N. T. Rama Rao Jr.' },
+  { id: 147023, name: 'Ram Charan' },
+  { id: 1752056, name: 'Rashmika Mandanna' },
+  { id: 1620776, name: 'Vijay Deverakonda' },
+  { id: 500, name: 'Tom Cruise' },
+  { id: 1245, name: 'Scarlett Johansson' },
+  { id: 6193, name: 'Leonardo DiCaprio' },
+  { id: 1136406, name: 'Tom Holland' },
+  { id: 505710, name: 'Zendaya' },
+  { id: 287, name: 'Brad Pitt' },
+  { id: 1299212, name: 'Park Seo-joon' },
+  { id: 2158555, name: 'Han So-hee' },
+  { id: 21684, name: 'Bong Joon-ho' },
+  { id: 73249, name: 'Lee Jung-jae' },
+];
+
 function toPersonSlug(name, id) {
   const clean = String(name || 'celebrity')
     .toLowerCase()
@@ -88,9 +113,13 @@ export default async function sitemap() {
   const titleRoutes = [];
   const celebMap = new Map();
 
+  for (const star of CORE_CELEB_FALLBACKS) {
+    celebMap.set(star.id, `${siteUrl}/person/${toPersonSlug(star.name, star.id)}`);
+  }
+
   try {
     const supabase = getSupabaseServer();
-    let [batch1, batch2] = await Promise.all([
+    const [batch1, batch2] = await Promise.all([
       supabase
         .from('media_items')
         .select('slug, created_at, cast_data, crew_data')
@@ -101,18 +130,11 @@ export default async function sitemap() {
         .range(1000, 1999),
     ]);
 
-    if (batch1?.error || batch2?.error) {
-      [batch1, batch2] = await Promise.all([
-        supabase.from('media_items').select('*').range(0, 999),
-        supabase.from('media_items').select('*').range(1000, 1999),
-      ]);
-    }
-
     const rows = [...(batch1?.data || []), ...(batch2?.data || [])];
 
     for (const row of rows) {
       if (!row?.slug) continue;
-      const lastMod = row.updated_at || row.created_at || now;
+      const lastMod = row.created_at || now;
       titleRoutes.push({
         url: `${siteUrl}/title/${row.slug}`,
         lastModified: new Date(lastMod),
@@ -120,20 +142,20 @@ export default async function sitemap() {
         priority: 0.85,
       });
 
-      const castArr = parseJsonArray(row.cast_data || row.cast).slice(0, 6);
-      const crewArr = parseJsonArray(row.crew_data || row.crew)
+      const castArr = parseJsonArray(row.cast_data).slice(0, 6);
+      const crewArr = parseJsonArray(row.crew_data)
         .filter((c) => c?.job === 'Director')
         .slice(0, 1);
 
       for (const person of [...castArr, ...crewArr]) {
-        const pid = Number(person?.id || person?.person_id);
-        const pname = person?.name || person?.full_name;
+        const pid = Number(person?.id || person?.person_id || person?.tmdb_id);
+        const pname = person?.name || person?.full_name || person?.original_name;
         if (!pid || !pname || celebMap.has(pid)) continue;
         celebMap.set(pid, `${siteUrl}/person/${toPersonSlug(pname, pid)}`);
       }
     }
   } catch {
-    // Fallback gracefully to static + archive routes if DB query fails
+    // Fallback gracefully with core celeb routes if DB query times out
   }
 
   const celebRoutes = Array.from(celebMap.values())

@@ -67,6 +67,10 @@ const globalJsonLd = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className="dark overflow-x-hidden">
+      <head>
+        <link rel="preconnect" href="https://image.tmdb.org" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://image.tmdb.org" />
+      </head>
       <body className="min-h-screen w-full overflow-x-hidden bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-400 selection:text-zinc-950 flex flex-col">
         <script
           type="application/ld+json"

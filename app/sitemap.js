@@ -90,16 +90,23 @@ export default async function sitemap() {
 
   try {
     const supabase = getSupabaseServer();
-    const [batch1, batch2] = await Promise.all([
+    let [batch1, batch2] = await Promise.all([
       supabase
         .from('media_items')
-        .select('slug, updated_at, created_at, cast_data, crew_data')
+        .select('slug, created_at, cast_data, crew_data')
         .range(0, 999),
       supabase
         .from('media_items')
-        .select('slug, updated_at, created_at, cast_data, crew_data')
+        .select('slug, created_at, cast_data, crew_data')
         .range(1000, 1999),
     ]);
+
+    if (batch1?.error || batch2?.error) {
+      [batch1, batch2] = await Promise.all([
+        supabase.from('media_items').select('*').range(0, 999),
+        supabase.from('media_items').select('*').range(1000, 1999),
+      ]);
+    }
 
     const rows = [...(batch1?.data || []), ...(batch2?.data || [])];
 
@@ -113,19 +120,20 @@ export default async function sitemap() {
         priority: 0.85,
       });
 
-      const castArr = parseJsonArray(row.cast_data).slice(0, 5);
-      const crewArr = parseJsonArray(row.crew_data)
+      const castArr = parseJsonArray(row.cast_data || row.cast).slice(0, 6);
+      const crewArr = parseJsonArray(row.crew_data || row.crew)
         .filter((c) => c?.job === 'Director')
         .slice(0, 1);
 
       for (const person of [...castArr, ...crewArr]) {
-        const pid = Number(person?.id);
-        if (!pid || !person?.name || celebMap.has(pid)) continue;
-        celebMap.set(pid, `${siteUrl}/person/${toPersonSlug(person.name, pid)}`);
+        const pid = Number(person?.id || person?.person_id);
+        const pname = person?.name || person?.full_name;
+        if (!pid || !pname || celebMap.has(pid)) continue;
+        celebMap.set(pid, `${siteUrl}/person/${toPersonSlug(pname, pid)}`);
       }
     }
   } catch {
-    // Fallback gracefully to static + archive routes if DB query times out
+    // Fallback gracefully to static + archive routes if DB query fails
   }
 
   const celebRoutes = Array.from(celebMap.values())

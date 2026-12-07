@@ -37,7 +37,10 @@ const GENRE_STRIP = [
 const resolvePoster = (item) => {
   const raw = item?.poster_url || item?.poster_path;
   if (!raw) return null;
-  return raw.startsWith('http') ? raw : `https://image.tmdb.org/t/p/w500${raw.startsWith('/') ? '' : '/'}${raw}`;
+  if (raw.startsWith('http')) {
+    return raw.replace(/\/t\/p\/(original|w1280|w780|w500)\//, '/t/p/w342/');
+  }
+  return `https://image.tmdb.org/t/p/w342${raw.startsWith('/') ? '' : '/'}${raw}`;
 };
 
 function formatShortDate(isoDate) {
@@ -322,9 +325,19 @@ export default function BrowseHubClient({ items = [], initialParams = {} }) {
                     className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-2 sm:p-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] backdrop-blur-md hover:border-amber-400/75 hover:from-amber-500/[0.07] hover:to-white/[0.03] transition-all duration-300 sm:hover:-translate-y-1.5"
                   >
                     <div>
-                      <Link href={`/title/${item.slug}`} className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/80 transition-all">
+                      <Link
+                        href={`/title/${item.slug}`}
+                        prefetch={false}
+                        className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl bg-zinc-900 ring-1 ring-white/10 group-hover:ring-amber-400/80 transition-all"
+                      >
                         {poster ? (
-                          <img src={poster} alt={item.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                          <img
+                            src={poster}
+                            alt={item.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center bg-zinc-900 p-4 text-center text-xs font-semibold text-zinc-400">{item.title}</div>
                         )}
@@ -346,7 +359,13 @@ export default function BrowseHubClient({ items = [], initialParams = {} }) {
                       </Link>
 
                       <div className="mt-2.5 space-y-0.5 px-0.5">
-                        <Link href={`/title/${item.slug}`} className="block text-xs sm:text-sm font-bold text-zinc-100 group-hover:text-amber-300 transition-colors line-clamp-1">{item.title}</Link>
+                        <Link
+                          href={`/title/${item.slug}`}
+                          prefetch={false}
+                          className="block text-xs sm:text-sm font-bold text-zinc-100 group-hover:text-amber-300 transition-colors line-clamp-1"
+                        >
+                          {item.title}
+                        </Link>
                         <p className="text-[10px] sm:text-[11px] text-zinc-400 line-clamp-1">{item.release_year || 'TBA'} &bull; {getTypeLabel(item.media_type)}{item.genres?.[0] ? ` • ${item.genres[0]}` : ''}</p>
                       </div>
                     </div>

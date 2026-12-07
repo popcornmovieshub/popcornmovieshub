@@ -3,18 +3,22 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
-function resolvePoster(item) {
+function swapTmdbSize(url, size) {
+  return url.replace(/\/t\/p\/(original|w1280|w780|w500|w342|w185)\//, `/t/p/${size}/`);
+}
+
+function resolvePoster(item, size = 'w342') {
   const raw = item?.poster_url || item?.poster_path;
   if (!raw) return null;
-  if (raw.startsWith('http')) return raw;
-  return `https://image.tmdb.org/t/p/w500${raw.startsWith('/') ? '' : '/'}${raw}`;
+  if (raw.startsWith('http')) return swapTmdbSize(raw, size);
+  return `https://image.tmdb.org/t/p/${size}${raw.startsWith('/') ? '' : '/'}${raw}`;
 }
 
 function resolveBackdrop(item) {
   const raw = item?.backdrop_path || item?.poster_url || item?.poster_path;
   if (!raw) return null;
-  if (raw.startsWith('http')) return raw;
-  return `https://image.tmdb.org/t/p/original${raw.startsWith('/') ? '' : '/'}${raw}`;
+  if (raw.startsWith('http')) return swapTmdbSize(raw, 'w780');
+  return `https://image.tmdb.org/t/p/w780${raw.startsWith('/') ? '' : '/'}${raw}`;
 }
 
 export default function HeroSlider({ slides = [] }) {
@@ -34,7 +38,7 @@ export default function HeroSlider({ slides = [] }) {
 
   const current = safeSlides[activeIndex] || safeSlides[0];
   const heroBackdrop = resolveBackdrop(current);
-  const heroPoster = resolvePoster(current);
+  const heroPoster = resolvePoster(current, 'w342');
 
   const upNextItems = Array.from(
     { length: Math.min(3, Math.max(0, safeSlides.length - 1)) },
@@ -64,12 +68,13 @@ export default function HeroSlider({ slides = [] }) {
           <img
             src={heroBackdrop}
             alt={current.title}
+            fetchPriority={activeIndex === 0 ? 'high' : 'auto'}
+            decoding="async"
             className="absolute inset-0 h-full w-full object-cover opacity-55 transition-all duration-500"
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/75 to-black/15" />
 
-        {/* Left Edge < Arrow Button */}
         {safeSlides.length > 1 && (
           <button
             type="button"
@@ -83,7 +88,6 @@ export default function HeroSlider({ slides = [] }) {
           </button>
         )}
 
-        {/* Right Edge > Arrow Button */}
         {safeSlides.length > 1 && (
           <button
             type="button"
@@ -97,13 +101,13 @@ export default function HeroSlider({ slides = [] }) {
           </button>
         )}
 
-        {/* Bottom Content Inside Slider */}
         <div className="relative z-10 flex w-full items-end gap-4 sm:gap-6 px-14 sm:px-16 py-6 sm:py-8">
           {heroPoster && (
             <Link href={`/title/${current.slug}`} className="hidden sm:block shrink-0">
               <img
                 src={heroPoster}
                 alt={current.title}
+                decoding="async"
                 className="h-44 w-30 rounded-xl border border-white/20 object-cover shadow-2xl hover:border-amber-400 transition-colors"
               />
             </Link>
@@ -121,7 +125,7 @@ export default function HeroSlider({ slides = [] }) {
               )}
               <span className="text-xs font-semibold text-zinc-300">
                 {current.release_year || ''} •{' '}
-                {current.media_type === 'tv' ? 'Web Series' : 'Movie'}
+                {current.media_type === 'tv' || current.media_type === 'series' ? 'Web Series' : 'Movie'}
               </span>
             </div>
 
@@ -153,7 +157,6 @@ export default function HeroSlider({ slides = [] }) {
                 </Link>
               </div>
 
-              {/* Slide Dots */}
               {safeSlides.length > 1 && (
                 <div className="flex items-center gap-1.5">
                   {safeSlides.map((s, idx) => (
@@ -189,7 +192,7 @@ export default function HeroSlider({ slides = [] }) {
 
         <div className="space-y-3">
           {upNextItems.map(({ item, slideIdx }) => {
-            const thumb = resolvePoster(item);
+            const thumb = resolvePoster(item, 'w185');
             return (
               <div
                 key={`upnext-${item.id}`}
@@ -206,6 +209,7 @@ export default function HeroSlider({ slides = [] }) {
                       src={thumb}
                       alt={item.title}
                       loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover"
                     />
                   )}
@@ -214,13 +218,14 @@ export default function HeroSlider({ slides = [] }) {
                 <div className="min-w-0 flex-1 space-y-1">
                   <Link
                     href={`/title/${item.slug}`}
+                    prefetch={false}
                     className="block text-xs sm:text-sm font-bold text-white hover:text-amber-400 line-clamp-1"
                   >
                     {item.title}
                   </Link>
                   <p className="text-[11px] text-zinc-400">
                     {item.release_year || ''} •{' '}
-                    {item.media_type === 'tv' ? 'Web Series' : 'Movie'}
+                    {item.media_type === 'tv' || item.media_type === 'series' ? 'Web Series' : 'Movie'}
                   </p>
                   <div className="flex items-center gap-3">
                     {item.displayRating && (

@@ -1,14 +1,13 @@
 import Link from 'next/link';
-import { getSupabaseServer } from '../lib/supabaseServer';
 import {
-  classifyContentType,
   getHubCatalog,
   getReleasedTrending,
-  getTodayIstIso,
-  normalizeMediaCard,
 } from '../lib/catalogQueries';
-import { getPopularCelebritiesByIndustry } from '../lib/bornToday';
-import BornTodaySection from '../components/BornTodaySection';
+import {
+  getBornTodayCelebritiesByIndustry,
+  getPopularCelebritiesByIndustry,
+} from '../lib/bornToday';
+import BornTodayClient from '../components/BornTodayClient';
 import HeroSlider from '../components/HeroSlider';
 import HomeMediaGrid from '../components/HomeMediaGrid';
 import PopularCelebritiesSection from '../components/PopularCelebritiesSection';
@@ -25,23 +24,6 @@ const GENRE_QUICK_LINKS = [
   { label: 'Crime', slug: 'crime' },
   { label: 'Drama', slug: 'drama' },
 ];
-
-async function getTvShowsRow() {
-  const supabase = getSupabaseServer();
-  const todayIst = getTodayIstIso();
-  const { data: mediaRows } = await supabase
-    .from('media_items')
-    .select(
-      'id, tmdb_id, slug, title, name, poster_url, poster_path, release_date, release_year, media_type, genres, networks, seasons_count, episodes_count, imdb_rating, tmdb_rating, popularity'
-    )
-    .order('popularity', { ascending: false })
-    .limit(150);
-  const rows = Array.isArray(mediaRows) ? mediaRows : [];
-  return rows
-    .filter((row) => row?.slug && (row?.title || row?.name) && classifyContentType(row) === 'tv_show')
-    .map((row) => normalizeMediaCard(row, todayIst))
-    .slice(0, 6);
-}
 
 function MediaRowSection({
   title,
@@ -79,8 +61,9 @@ export default async function HomePage() {
     hSeries,
     southAll,
     upcomingAll,
-    tvShows,
+    tvShowsAll,
     starsByIndustry,
+    bornTodayData,
   ] = await Promise.all([
     getReleasedTrending(12),
     getHubCatalog({ industry: 'bollywood', mediaType: 'movie' }),
@@ -89,8 +72,9 @@ export default async function HomePage() {
     getHubCatalog({ industry: 'hollywood', mediaType: 'series' }),
     getHubCatalog({ industry: 'south', mediaType: 'scripted' }),
     getHubCatalog({ industry: 'all', mediaType: 'scripted', upcomingOnly: true }),
-    getTvShowsRow(),
+    getHubCatalog({ industry: 'all', mediaType: 'tv_show' }),
     getPopularCelebritiesByIndustry(),
+    getBornTodayCelebritiesByIndustry(),
   ]);
 
   const bollywoodMovies = bMovies.filter((i) => !i.isUpcoming).slice(0, 6);
@@ -98,6 +82,7 @@ export default async function HomePage() {
   const hollywoodMovies = hMovies.filter((i) => !i.isUpcoming).slice(0, 6);
   const hollywoodSeries = hSeries.filter((i) => !i.isUpcoming).slice(0, 6);
   const southBlockbusters = southAll.filter((i) => !i.isUpcoming).slice(0, 6);
+  const tvShows = tvShowsAll.slice(0, 6);
   const mostAnticipatedUpcoming = [...upcomingAll]
     .sort(
       (a, b) =>
@@ -220,7 +205,12 @@ export default async function HomePage() {
 
         <PopularCelebritiesSection starsByIndustry={starsByIndustry} />
 
-        <BornTodaySection />
+        {bornTodayData?.byIndustry?.all?.length > 0 && (
+          <BornTodayClient
+            dateLabel={bornTodayData.dateLabel}
+            byIndustry={bornTodayData.byIndustry}
+          />
+        )}
 
         <MediaRowSection
           title="TV & Reality Shows"

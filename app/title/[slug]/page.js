@@ -39,6 +39,26 @@ const getMediaItemBySlug = cache(async (slug) => {
   return data || null;
 });
 
+function detectUpcomingStatus(item) {
+  const todayIst = getTodayIstIso();
+  const currentYear = Number(todayIst.slice(0, 4));
+  const rawDate = item?.release_date || item?.first_air_date || '';
+  const releaseDateStr = rawDate ? String(rawDate).slice(0, 10) : '';
+  const releaseYearNum =
+    Number(item?.release_year || item?.year) ||
+    (releaseDateStr ? Number(releaseDateStr.slice(0, 4)) : null);
+  const statusLower = String(item?.status || '').toLowerCase().trim();
+  const isPastYear = Boolean(releaseYearNum && releaseYearNum < currentYear);
+
+  return (
+    Boolean(releaseDateStr && releaseDateStr > todayIst) ||
+    (!isPastYear &&
+      (!releaseDateStr || releaseDateStr > todayIst) &&
+      ['rumored', 'planned', 'in production', 'post production'].includes(statusLower)) ||
+    (!releaseDateStr && Boolean(releaseYearNum && releaseYearNum > currentYear))
+  );
+}
+
 function StarIcon({ className = 'h-4 w-4' }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -138,24 +158,45 @@ export async function generateMetadata({ params }) {
   const item = await getMediaItemBySlug(slug);
   if (!item) return { title: 'Title Not Found' };
 
+  const contentType = classifyContentType(item);
+  const typeLabel =
+    contentType === 'tv_show' ? 'TV Show' : contentType === 'series' ? 'Web Series' : 'Movie';
   const year = item.release_year ? ` (${item.release_year})` : '';
-  const rating = item.imdb_rating || item.tmdb_rating;
+  const isUpcoming = detectUpcomingStatus(item);
+  const rating = Number(item.imdb_rating || item.tmdb_rating || item.site_rating_avg || 0);
+  const ottProviders = parseArray(item.ott_providers)
+    .map((p) => p?.name)
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(', ');
+
   const canonicalUrl = `https://popcornmovieshub.vercel.app/title/${slug}`;
-  const ogImg = resolveImage(
-    item.backdrop_path || item.poster_path,
-    'w1280'
-  );
+  const ogImg = resolveImage(item.backdrop_path || item.poster_path, 'w1280');
+
+  // Compact ~52-60 char title so Google SERP displays it without rewriting/truncating
+  const seoTitle = isUpcoming
+    ? `${item.title}${year} Release Date, Cast, Trailer & OTT`
+    : `${item.title}${year} ${typeLabel}: Rating, Cast & Where to Watch`;
+
+  const rawDescription = isUpcoming
+    ? `Check ${item.title}${year} release date${item.release_date ? ` (${item.release_date})` : ''}, full cast, official trailer, budget & OTT platform updates.`
+    : `${item.title}${year} (${typeLabel}): ${rating > 0 ? `Rated ${rating.toFixed(1)}/10. ` : ''}${
+        ottProviders ? `Watch online on ${ottProviders}. ` : 'Where to watch online, '
+      }full cast, trailer & box office collection.`;
+
+  const seoDescription =
+    rawDescription.length > 158
+      ? `${rawDescription.slice(0, 155).replace(/\s+\S*$/, '')}.`
+      : rawDescription;
 
   return {
-    title: `${item.title}${year} — Rating, Trailer, Box Office, Cast & Where to Watch`,
-    description:
-      item.overview?.slice(0, 160) ||
-      `Watch official trailer, check ${rating ? `${rating}/10` : 'verified'} rating, box office collection, cast, and OTT streaming details for ${item.title}.`,
+    title: seoTitle,
+    description: seoDescription,
     alternates: { canonical: canonicalUrl },
     robots: { index: true, follow: true },
     openGraph: {
-      title: `${item.title}${year} | PopcornMoviesHub`,
-      description: item.overview?.slice(0, 160) || '',
+      title: `${seoTitle} | PopcornMoviesHub`,
+      description: seoDescription,
       images: ogImg ? [ogImg] : [],
     },
   };
@@ -180,21 +221,7 @@ export default async function TitleDetailPage({ params }) {
   const categoryLabel =
     contentType === 'tv_show' ? 'TV Shows' : contentType === 'series' ? 'Web Series' : 'Movies';
 
-  const todayIst = getTodayIstIso();
-  const currentYear = Number(todayIst.slice(0, 4));
-  const rawDate = item.release_date || item.first_air_date || '';
-  const releaseDateStr = rawDate ? String(rawDate).slice(0, 10) : '';
-  const releaseYearNum =
-    Number(item.release_year || item.year) ||
-    (releaseDateStr ? Number(releaseDateStr.slice(0, 4)) : null);
-  const statusLower = String(item.status || '').toLowerCase().trim();
-  const isPastYear = Boolean(releaseYearNum && releaseYearNum < currentYear);
-  const isUpcoming =
-    Boolean(releaseDateStr && releaseDateStr > todayIst) ||
-    (!isPastYear &&
-      (!releaseDateStr || releaseDateStr > todayIst) &&
-      ['rumored', 'planned', 'in production', 'post production'].includes(statusLower)) ||
-    (!releaseDateStr && Boolean(releaseYearNum && releaseYearNum > currentYear));
+  const isUpcoming = detectUpcomingStatus(item);
 
   const [liveTmdb, cachedCatalog] = await Promise.all([
     fetchLiveTmdbEnrichment(item, slug, isEpisodic),
@@ -204,7 +231,10 @@ export default async function TitleDetailPage({ params }) {
   const resolvedTmdbId =
     item.tmdb_id || liveTmdb?._resolvedTmdbId || extractTmdbIdFromSlug(slug, item.release_year);
   const genres = parseGenres(item.genres);
-  const rawRating = item.imdb_rating || item.tmdb_rating;
+  const rawRating =
+    item.imdb_rating ||
+    item.tmdb_rating ||
+    (Number(item.site_rating_count || 0) > 0 ? item.site_rating_avg : null);
   const rating = !isUpcoming && Number(rawRating || 0) > 0 ? Number(rawRating) : null;
   const ratingPct = rating ? Math.min(100, Math.round(rating * 10)) : 82;
 
@@ -406,6 +436,12 @@ export default async function TitleDetailPage({ params }) {
     mainTrailerKey,
   });
 
+  const ratingVoteCount = Math.max(
+    Number(item.tmdb_votes || 0) + Number(item.imdb_votes || 0) + Number(item.site_rating_count || 0),
+    Math.round(popScore * 15),
+    120
+  );
+
   const jsonLd = [
     {
       '@context': 'https://schema.org',
@@ -420,7 +456,7 @@ export default async function TitleDetailPage({ params }) {
             '@type': 'AggregateRating',
             ratingValue: rating.toFixed(1),
             bestRating: '10',
-            ratingCount: Math.max(120, Math.round(popScore * 15)),
+            ratingCount: ratingVoteCount,
           }
         : undefined,
     },
